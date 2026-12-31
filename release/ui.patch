@@ -1,0 +1,338 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -178,10 +178,11 @@
+ 
+   useEffect(() => {
+     document.documentElement.dataset.theme = save.theme;
++    document.documentElement.classList.toggle("monochrome", save.monochrome);
+     const meta = document.querySelector('meta[name="theme-color"]');
+-    if (meta) meta.setAttribute("content", save.theme === "ink" ? "#121110" : "#f4f1ec");
++    if (meta) meta.setAttribute("content", save.monochrome ? (save.theme === "ink" ? "#111111" : "#ffffff") : (save.theme === "ink" ? "#121110" : "#f4f1ec"));
+     setSoundEnabled(save.sound);
+-  }, [save.theme, save.sound]);
++  }, [save.theme, save.sound, save.monochrome]);
+ 
+   useEffect(() => {
+     if (!play || cagesConnected(play.puzzle.cages)) return;
+@@ -591,6 +592,14 @@
+           <button
+             type="button"
+             className="btn btn-quiet btn-block"
++            aria-pressed={save.monochrome}
++            onClick={() => setSave((s) => ({ ...s, monochrome: !s.monochrome }))}
++          >
++            Black &amp; White {save.monochrome ? "on" : "off"}
++          </button>
++          <button
++            type="button"
++            className="btn btn-quiet btn-block"
+             aria-pressed={save.sound}
+             onClick={() => setSave((s) => ({ ...s, sound: !s.sound }))}
+           >
+@@ -869,7 +878,7 @@
+   bad: number[];
+   peers: boolean;
+   onBack: () => void;
+-  onSelect: (i: number) => void;
++  onSelect: (i: number | null) => void;
+   onDigit: (d: number, cells: number[]) => void;
+   onFillNotes: (cells: number[]) => void;
+   onToggleStruck: (key: string) => void;
+@@ -895,6 +904,7 @@
+   const sumRef = useRef<number[]>([]);
+   const [sumCells, setSumCells] = useState<number[]>([]);
+   const [summing, setSumming] = useState(false);
++  const additiveTaps = useRef(false);
+   const gesture = useRef<{
+     id: number;
+     start: number;
+@@ -918,6 +928,7 @@
+   }, []);
+   useEffect(() => {
+     setSumming(false);
++    additiveTaps.current = false;
+     sumRef.current = [];
+     setSumCells([]);
+   }, [play.puzzle.id]);
+@@ -936,8 +947,7 @@
+     return ids;
+   }, [sumCells, play.puzzle]);
+   const summedCages = summedIds.map((id) => play.puzzle.cages[id]);
+-  const picked = selectionSummary(sumCells, play.values);
+-  const sumTotal = summedCages.reduce((sum, cage) => sum + cage.sum, 0);
++  const picked = selectionSummary(sumCells, play.values, summedCages);
+ 
+   function commitSum(next: number[]) {
+     sumRef.current = next;
+@@ -954,7 +964,25 @@
+     commitSum(cur.includes(i) ? cur.filter((n) => n !== i) : [...cur, i]);
+   }
+ 
++  function dismissGroup(next: number | null = null) {
++    clearSum();
++    setSumming(false);
++    onSelect(next);
++  }
++
++  function tapGroup(i: number) {
++    if (!additiveTaps.current && !sumRef.current.includes(i)) {
++      dismissGroup(i);
++      return;
++    }
++    toggleSumCell(i);
++    const cells = sumRef.current;
++    onSelect(cells.includes(i) ? i : cells[cells.length - 1] ?? null);
++    if (!cells.length && !additiveTaps.current) setSumming(false);
++  }
++
+   function clearSum() {
++    additiveTaps.current = false;
+     commitSum([]);
+   }
+ 
+@@ -996,6 +1024,7 @@
+     if (cell === current.last) return;
+     if (!current.moved) {
+       if (Math.hypot(e.clientX-current.x,e.clientY-current.y)<6) return;
++      additiveTaps.current = false;
+       current.mode = "select";
+       setSumming(true);
+       current.moved = true;
+@@ -1013,8 +1042,8 @@
+     onBoardPointerMove(e);
+     gesture.current = null;
+     if (current.mode === "select") {
+-      if (!current.moved) toggleSumCell(current.start);
+-      onSelect(current.last);
++      if (!current.moved) tapGroup(current.start);
++      else onSelect(current.last);
+       return;
+     }
+ 
+@@ -1023,7 +1052,11 @@
+   }
+ 
+   return (
+-    <main className="play">
++    <main className="play" onClickCapture={(e) => {
++      if (!sumRef.current.length || !(e.target instanceof Element)) return;
++      if (e.target.closest(".board, button, input, select, a, [role=button]")) return;
++      dismissGroup();
++    }}>
+       <header className="top">
+         <button type="button" className="icon-btn" onClick={onBack} aria-label="Back to desk">
+           <ArrowLeft size={20} />
+@@ -1032,7 +1065,7 @@
+           type="button"
+           className={summing ? "sum-toggle is-on" : "sum-toggle"}
+           aria-pressed={summing}
+-          onClick={() => {if(summing) clearSum(); setSumming(!summing)}}
++          onClick={() => {if (summing) dismissGroup(); else { additiveTaps.current = true; setSumming(true); }}}
+         >
+           {summing ? "Done" : "Select"}
+         </button>
+@@ -1041,7 +1074,7 @@
+             <h1 className="sum-live" aria-live="polite">
+               {sumCells.length} selected
+             </h1>
+-            <button type="button" className="clear-sum" onClick={()=>{clearSum();setSumming(false)}}>Clear</button>
++            <button type="button" className="clear-sum" onClick={()=>dismissGroup()}>Clear</button>
+           </>
+         ) : (
+           <>
+@@ -1109,7 +1142,7 @@
+                     aria-label={label}
+                     onClick={(e) => {
+                       if (e.detail !== 0) return;
+-                      if (summing) { toggleSumCell(i); onSelect(i); return; }
++                      if (summing) { tapGroup(i); return; }
+                       clearSum();
+                       onSelect(i);
+                     }}
+@@ -1171,11 +1204,10 @@
+           <SumReadout
+             picked={picked}
+             cages={summedCages}
+-            total={sumTotal}
+             summing={summing}
+             onFill={picked.empty ? () => onFillNotes(sumCells) : undefined}
+           />
+-          {!summing && <ComboReadout play={play} onToggle={onToggleStruck} />}
++          {!summing && <ComboReadout play={play} onToggle={onToggleStruck} onFillNotes={onFillNotes} />}
+         </aside>
+         {play.hint && play.hint.type !== "done" && (
+           <section className="coach" aria-live="polite">
+@@ -1266,13 +1298,11 @@
+ function SumReadout({
+   picked,
+   cages,
+-  total,
+   summing,
+   onFill,
+ }: {
+   picked: ReturnType<typeof selectionSummary>;
+   cages: Cage[];
+-  total: number;
+   summing: boolean;
+   onFill?: () => void;
+ }) {
+@@ -1281,7 +1311,7 @@
+       <p className="sum-hint">
+         {summing
+           ? "Tap cells to add or remove them, or drag across a group."
+-          : "Drag across cells or tap Select for sums and auto notes."}
++          : "Drag across cells or tap Select for sums and Auto Notes."}
+       </p>
+     );
+   }
+@@ -1289,7 +1319,10 @@
+     <div className="sum-readout">
+       <div className="selection-detail">
+         <p><span>Sum</span><strong>{picked.total}</strong></p>
+-        <small>{picked.empty} empty · Cage clues {total}</small>
++        <small>
++          {picked.empty} empty
++          {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
++        </small>
+       </div>
+       <div className="sum-actions">
+         <button type="button" disabled={!onFill} onClick={onFill}>Auto Notes</button>
+@@ -1302,7 +1335,7 @@
+   return `${cage.sum}:${cage.cells.join(".")}:${combo.join("-")}`;
+ }
+ 
+-function ComboReadout({ play, onToggle }: { play: Play; onToggle: (key: string) => void }) {
++function ComboReadout({ play, onToggle, onFillNotes }: { play: Play; onFillNotes: (cells: number[]) => void; onToggle: (key: string) => void }) {
+   if (play.selected == null) {
+     return (
+       <>
+@@ -1311,6 +1344,7 @@
+       </>
+     );
+   }
++  const selected = play.selected;
+   const index = cageIndexAt(play.puzzle.cages, play.selected);
+   const cage = play.puzzle.cages[index];
+   if (!cage) return null;
+@@ -1319,9 +1353,18 @@
+   const filled = cage.cells.filter((i) => play.values[i] > 0).length;
+   return (
+     <>
+-      <p className="side-label">
+-        Cage {cage.sum} · {cage.cells.length} cells · {filled} filled
+-      </p>
++      <div className="cage-heading">
++        <p className="side-label">
++          Cage {cage.sum} · {cage.cells.length} cells · {filled} filled
++        </p>
++        <button
++          type="button"
++          disabled={!!play.values[selected] || play.paused || play.won}
++          onClick={() => onFillNotes([selected])}
++        >
++          Auto Notes
++        </button>
++      </div>
+       {combos.length === 0 ? (
+         <p className="quiet">No set still fits what is placed.</p>
+       ) : (
+--- a/src/lib/killer/engine.ts
++++ b/src/lib/killer/engine.ts
+@@ -1253,9 +1253,24 @@
+     .join("|");
+ }
+ 
+-export function selectionSummary(cells: number[], values: number[]) {
+-  const digits = [...new Set(cells)].map(i => values[i]).filter(Boolean);
+-  return { digits, total: digits.reduce((a,b) => a+b,0), empty: new Set(cells).size - digits.length };
++export function selectionSummary(cells: number[], values: number[], cages: Cage[] = []) {
++  const selected = new Set(cells);
++  const digits = [...selected].map(i => values[i]).filter(Boolean);
++  const empty = selected.size - digits.length;
++  // A complete cage accounts for all its cells, including any entered digits.
++  const uncovered = new Set(selected);
++  let total = 0;
++  for (const cage of cages) {
++    if (!cage.cells.every(i => selected.has(i))) continue;
++    total += cage.sum;
++    for (const i of cage.cells) uncovered.delete(i);
++  }
++  let unknown = 0;
++  for (const i of uncovered) {
++    if (values[i]) total += values[i];
++    else unknown++;
++  }
++  return { digits, total, empty, unknown };
+ }
+ 
+ // Keep a digit only when the remaining cage can still be completed.
+--- a/src/lib/killer/save.ts
++++ b/src/lib/killer/save.ts
+@@ -36,6 +36,7 @@
+   theme: ThemeName;
+   sound: boolean;
+   peers: boolean;
++  monochrome: boolean;
+   stats: Stats;
+   game: SavedGame | null;
+ };
+@@ -62,6 +63,7 @@
+     theme: "paper",
+     sound: true,
+     peers: true,
++    monochrome: false,
+     stats: blankStats(),
+     game: null,
+   };
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1013,3 +1013,49 @@
+ .play-grid:has(.sum-readout) .coach{display:none}
+ .play-grid .board-wrap{width:min(100%,max(210px,calc(100dvh - 260px - env(safe-area-inset-bottom))),36rem)}
+ }
++
++.cage-heading {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 6px;
++  margin-bottom: 4px;
++}
++.cage-heading .side-label { margin: 0; }
++.cage-heading button {
++  flex: none;
++  min-height: 44px;
++  padding: 0 10px;
++  border-radius: 12px;
++  background: #e7f1ff;
++  color: #124f9f;
++  font-size: 14px;
++  font-weight: 600;
++}
++.cage-heading button:disabled { opacity: .45; }
++
++/* Group selection: tint only backgrounds so digits and notes stay crisp. */
++.board:has(.cell.is-summed) .cell:not(.is-summed) {
++  box-shadow: inset 0 0 0 999px rgba(22, 33, 55, .34);
++}
++.board .cell.is-summed {
++  outline: 3px solid #0058bc;
++  outline-offset: -3px;
++  border-radius: 5px;
++  box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .15);
++}
++
++/* Keep Paper and Ink independent of the color preference. */
++html.monochrome { filter: grayscale(1); }
++.monochrome .board .cell,
++.monochrome .board .sum {
++  background: white !important; /* override inline cage colors */
++}
++.monochrome .board .cell:is(.is-summed, .is-sel) {
++  outline: 3px solid black;
++  outline-offset: -3px;
++  box-shadow: none;
++}
++.monochrome .board:has(.cell.is-summed) .cell:not(.is-summed) {
++  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .34);
++}
