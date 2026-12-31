@@ -1,0 +1,21 @@
+workflows:
+  cagework-check:
+    name: Cagework iOS compile check
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Unpack Cagework
+        script: |
+          set -eu
+          unzip -qo CageworkBeta.zip
+          cd CageworkBeta/ios/App
+          test -f App.xcodeproj/project.pbxproj
+          test -s App/public/game.js
+          test -f CapApp-SPM/symlinks/capacitor-ios/Package.swift
+      - name: Compile for iPhone without signing
+        script: |
+          set -eu
+          cd CageworkBeta/ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/build" CODE_SIGNING_ALLOWED=NO build
