@@ -1,0 +1,68 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -33,7 +33,7 @@
+   cageOutline,
+   cagesConnected,
+   colOf,
+-  cageCombos,
++  cageCombos, pencilMask,
+   liveCombos,
+   groupPencils,
+   selectionSummary, starterCells,
+@@ -312,15 +312,27 @@
+     const marked = group ?? groupRef.current;
+     if (prev.noteMode) {
+       const selected = marked.length ? marked : prev.selected == null ? [] : [prev.selected];
+-      // Filter before toggling so blocked cells never prevent group removal.
+-      const targets = selected.filter((i) =>
+-        !prev.values[i] && (!save.options.guardNotes || !PEERS[i].some((peer) => prev.values[peer] === digit))
+-      );
+-      if (!targets.length) return;
+-      const notes = prev.notes.slice();
+       const bit = 1 << digit;
+-      const allOn = targets.every((i) => ((notes[i] ?? 0) & bit) !== 0);
+-      for (const i of targets) notes[i] = allOn ? (notes[i] ?? 0) & ~bit : (notes[i] ?? 0) | bit;
++      const notes = prev.notes.slice();
++      const open = selected.filter(i => !prev.values[i]);
++      const { guardNotes, guardCageNotes } = save.options;
++      const targets = open.filter(i => {
++        if (guardNotes && PEERS[i].some(peer => prev.values[peer] === digit)) return false;
++        if (!guardCageNotes) return true;
++        const cages = prev.puzzle.cages;
++        const cage = cages[cageIndexAt(cages, i)];
++        if (!cage) return false;
++        if (guardNotes) return !!(pencilMask(cage, prev.values, i) & bit);
++        // With house checks off, enforce only the cage total and distinct digits.
++        const required = [...cage.cells.map(j => prev.values[j]).filter(Boolean), digit];
++        return new Set(required).size === required.length &&
++          cageCombos(cage.sum, cage.cells.length).some(set => required.every(d => set.includes(d)));
++      });
++      // Notes made before a rule changed must still be removable.
++      const removing = targets.every(i => notes[i] & bit);
++      const changed = removing ? open.filter(i => notes[i] & bit) : targets;
++      if (!changed.length) return;
++      for (const i of changed) notes[i] = removing ? notes[i] & ~bit : notes[i] | bit;
+       playNote();
+       patch(() => ({
+         ...withHistory(prev),
+@@ -688,6 +700,10 @@
+       "Block notes already in the row, column or box"
+     ],
+     [
++      "guardCageNotes",
++      "Block notes that cannot fit the cage sum"
++    ],
++    [
+       "cleanNotes",
+       "Remove matching notes when placing a digit"
+     ]
+--- a/src/lib/killer/save.ts
++++ b/src/lib/killer/save.ts
+@@ -33,6 +33,7 @@
+ 
+ export const defaultOptions = {
+   "guardNotes": true,
++  "guardCageNotes": true,
+   "cleanNotes": true,
+   "instantCheck": false,
+   "confirmErase": true,
