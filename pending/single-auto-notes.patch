@@ -1,0 +1,85 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -1200,7 +1200,7 @@
+             summing={summing}
+             onFill={picked.empty ? () => onFillNotes(sumCells) : undefined}
+           />
+-          {!summing && <ComboReadout play={play} onToggle={onToggleStruck} />}
++          {!summing && <ComboReadout play={play} onToggle={onToggleStruck} onFillNotes={onFillNotes} />}
+         </aside>
+         {play.hint && play.hint.type !== "done" && (
+           <section className="coach" aria-live="polite">
+@@ -1306,7 +1306,7 @@
+       <p className="sum-hint">
+         {summing
+           ? "Tap cells to add or remove them, or drag across a group."
+-          : "Drag across cells or tap Select for sums and auto notes."}
++          : "Drag across cells or tap Select for sums and Auto Notes."}
+       </p>
+     );
+   }
+@@ -1327,7 +1327,7 @@
+   return `${cage.sum}:${cage.cells.join(".")}:${combo.join("-")}`;
+ }
+ 
+-function ComboReadout({ play, onToggle }: { play: Play; onToggle: (key: string) => void }) {
++function ComboReadout({ play, onToggle, onFillNotes }: { play: Play; onFillNotes: (cells: number[]) => void; onToggle: (key: string) => void }) {
+   if (play.selected == null) {
+     return (
+       <>
+@@ -1336,6 +1336,7 @@
+       </>
+     );
+   }
++  const selected = play.selected;
+   const index = cageIndexAt(play.puzzle.cages, play.selected);
+   const cage = play.puzzle.cages[index];
+   if (!cage) return null;
+@@ -1344,9 +1345,18 @@
+   const filled = cage.cells.filter((i) => play.values[i] > 0).length;
+   return (
+     <>
+-      <p className="side-label">
+-        Cage {cage.sum} · {cage.cells.length} cells · {filled} filled
+-      </p>
++      <div className="cage-heading">
++        <p className="side-label">
++          Cage {cage.sum} · {cage.cells.length} cells · {filled} filled
++        </p>
++        <button
++          type="button"
++          disabled={!!play.values[selected] || play.paused || play.won}
++          onClick={() => onFillNotes([selected])}
++        >
++          Auto Notes
++        </button>
++      </div>
+       {combos.length === 0 ? (
+         <p className="quiet">No set still fits what is placed.</p>
+       ) : (
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1013,3 +1013,23 @@
+ .play-grid:has(.sum-readout) .coach{display:none}
+ .play-grid .board-wrap{width:min(100%,max(210px,calc(100dvh - 260px - env(safe-area-inset-bottom))),36rem)}
+ }
++
++.cage-heading {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 6px;
++  margin-bottom: 4px;
++}
++.cage-heading .side-label { margin: 0; }
++.cage-heading button {
++  flex: none;
++  min-height: 44px;
++  padding: 0 10px;
++  border-radius: 12px;
++  background: #e7f1ff;
++  color: #124f9f;
++  font-size: 14px;
++  font-weight: 600;
++}
++.cage-heading button:disabled { opacity: .45; }
