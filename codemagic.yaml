@@ -19,3 +19,37 @@ workflows:
           set -eu
           cd CageworkBeta/ios/App
           xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/build" CODE_SIGNING_ALLOWED=NO build
+
+  cagework-testflight:
+    name: Cagework TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    integrations:
+      app_store_connect: Cagework
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: Com.dokupil.cagework
+    scripts:
+      - name: Prepare Cagework for Apple distribution
+        script: |
+          set -eu
+          unzip -qo CageworkBeta.zip
+          cd CageworkBeta/ios/App
+          test -s App/public/game.js
+          project=App.xcodeproj/project.pbxproj
+          sed -i '' -E "s/PRODUCT_BUNDLE_IDENTIFIER = com[.]dokupil[.]cagework;/PRODUCT_BUNDLE_IDENTIFIER = Com.dokupil.cagework;/g; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $PROJECT_BUILD_NUMBER;/g" "$project"
+          grep -Fq 'PRODUCT_BUNDLE_IDENTIFIER = Com.dokupil.cagework;' "$project"
+          grep -Fq "CURRENT_PROJECT_VERSION = $PROJECT_BUILD_NUMBER;" "$project"
+          xcode-project use-profiles
+      - name: Build signed iPhone app
+        script: |
+          xcode-project build-ipa --project CageworkBeta/ios/App/App.xcodeproj --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
