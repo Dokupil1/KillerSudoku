@@ -1,0 +1,129 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -310,7 +310,7 @@
+     if (!prev || prev.won || prev.paused) return;
+     unlockAudio();
+     const marked = group ?? groupRef.current;
+-    if (prev.noteMode) {
++    if (prev.noteMode || marked.length > 1) {
+       const selected = marked.length ? marked : prev.selected == null ? [] : [prev.selected];
+       const bit = 1 << digit;
+       const notes = prev.notes.slice();
+@@ -471,6 +471,7 @@
+   }
+ 
+   function toggleNotes() {
++    if (groupRef.current.length > 1) return;
+     patch((p) => ({ ...p, noteMode: !p.noteMode }));
+   }
+ 
+@@ -484,6 +485,7 @@
+   }
+ 
+   function placeHint() {
++    if (groupRef.current.length > 1) return;
+     const prev = playRef.current;
+     if (!prev?.hint || prev.hint.type !== "place") return;
+     playRef.current = { ...prev, selected: prev.hint.cell, noteMode: false };
+@@ -1163,10 +1165,13 @@
+     return ids;
+   }, [sumCells, play.puzzle]);
+   const summedCages = summedIds.map((id) => play.puzzle.cages[id]);
++  const notesOnly = sumCells.length > 1;
++  const singleCage = summedCages.length === 1;
+   const picked = selectionSummary(sumCells, play.values, options.useClues ? summedCages : []);
+ 
+   function commitSum(next: number[]) {
+     sumRef.current = next;
++    onGroup(next);
+     setSumCells(next);
+   }
+ 
+@@ -1465,7 +1470,11 @@
+             summing={summing}
+             onFill={picked.empty ? () => onFillNotes(sumCells) : undefined}
+           />
+-          {!summing && <ComboReadout showBlocked={options.showBlocked} play={play} onToggle={onToggleStruck} onFillNotes={onFillNotes} />}
++          {(!summing || singleCage) && (
++            <ComboReadout groupCell={singleCage ? sumCells[0] : undefined}
++              showBlocked={options.showBlocked} play={play}
++              onToggle={onToggleStruck} onFillNotes={onFillNotes} />
++          )}
+           </>}
+         </aside>
+         {panel === "Cage" && play.hint && play.hint.type !== "done" && (
+@@ -1507,7 +1516,7 @@
+           </div>
+         ) : (
+         <div className="tools">
+-          <button type="button" className={play.noteMode ? "tool is-on" : "tool"} aria-pressed={play.noteMode} onClick={onNotes}>
++          <button type="button" className={notesOnly || play.noteMode ? "tool is-on" : "tool"} aria-pressed={notesOnly || play.noteMode} aria-disabled={notesOnly} onClick={notesOnly ? undefined : onNotes}>
+             <Pencil size={16} aria-hidden />
+             Notes
+           </button>
+@@ -1593,6 +1602,7 @@
+       <div className="selection-detail">
+         <p><span>Sum</span><strong>{picked.total}</strong></p>
+         <small>
++          {cages.length === 1 && `Cage ${cages[0].sum} · `}
+           {picked.empty} empty
+           {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
+         </small>
+@@ -1608,8 +1618,9 @@
+   return `${cage.sum}:${cage.cells.join(".")}:${combo.join("-")}`;
+ }
+ 
+-function ComboReadout({ showBlocked, play, onToggle, onFillNotes }: { showBlocked: boolean; play: Play; onFillNotes: (cells: number[]) => void; onToggle: (key: string) => void }) {
+-  if (play.selected == null) {
++function ComboReadout({ groupCell, showBlocked, play, onToggle, onFillNotes }: { groupCell?: number; showBlocked: boolean; play: Play; onFillNotes: (cells: number[]) => void; onToggle: (key: string) => void }) {
++  const selected = groupCell ?? play.selected;
++  if (selected == null) {
+     return (
+       <>
+         <p className="side-label">Cage</p>
+@@ -1617,8 +1628,7 @@
+       </>
+     );
+   }
+-  const selected = play.selected;
+-  const index = cageIndexAt(play.puzzle.cages, play.selected);
++  const index = cageIndexAt(play.puzzle.cages, selected);
+   const cage = play.puzzle.cages[index];
+   if (!cage) return null;
+   const combos = cageCombos(cage.sum, cage.cells.length);
+@@ -1627,7 +1637,7 @@
+   const filled = cage.cells.filter((i) => play.values[i] > 0).length;
+   return (
+     <>
+-      <div className="cage-heading">
++      {groupCell == null && <div className="cage-heading">
+         <p className="side-label">
+           Cage {cage.sum} · {cage.cells.length} cells · {filled} filled
+         </p>
+@@ -1638,7 +1648,7 @@
+         >
+           Auto Notes
+         </button>
+-      </div>
++      </div>}
+       {available.size === 0 && (
+         <p className="quiet">No set still fits what is placed.</p>
+       )}
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1131,3 +1131,15 @@
+ .play-grid .pad[data-counts=true] .key {flex-direction:column;gap:1px;font-size:clamp(30px,10vw,45px)}
+ .play-grid .pad[data-counts=true] small {font-size:11px;color:#52617a}
+ .play-grid .pad[data-large=false] .key {font-size:26px}
++
++.cell .digit.is-bad {
++  color:#c01330;
++  font-weight:900;
++  font-size:5.3475cqw;
++  -webkit-text-stroke:.025em currentColor;
++}
++.side .sum-readout ~ .sets {margin-top:5px;gap:5px}
++@media(max-width:959px) and (orientation:portrait) {
++  .play-grid:has(.sum-readout) .side:has(.sets) {align-self:stretch;overflow-y:auto}
++  .side .sum-readout ~ .sets {max-height:none;overflow:visible}
++}
