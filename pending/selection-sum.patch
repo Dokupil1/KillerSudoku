@@ -1,0 +1,80 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -947,8 +947,7 @@
+     return ids;
+   }, [sumCells, play.puzzle]);
+   const summedCages = summedIds.map((id) => play.puzzle.cages[id]);
+-  const picked = selectionSummary(sumCells, play.values);
+-  const sumTotal = summedCages.reduce((sum, cage) => sum + cage.sum, 0);
++  const picked = selectionSummary(sumCells, play.values, summedCages);
+ 
+   function commitSum(next: number[]) {
+     sumRef.current = next;
+@@ -1205,7 +1204,6 @@
+           <SumReadout
+             picked={picked}
+             cages={summedCages}
+-            total={sumTotal}
+             summing={summing}
+             onFill={picked.empty ? () => onFillNotes(sumCells) : undefined}
+           />
+@@ -1300,13 +1298,11 @@
+ function SumReadout({
+   picked,
+   cages,
+-  total,
+   summing,
+   onFill,
+ }: {
+   picked: ReturnType<typeof selectionSummary>;
+   cages: Cage[];
+-  total: number;
+   summing: boolean;
+   onFill?: () => void;
+ }) {
+@@ -1323,7 +1319,11 @@
+     <div className="sum-readout">
+       <div className="selection-detail">
+         <p><span>Sum</span><strong>{picked.total}</strong></p>
+-        <small>{picked.empty} empty · Cage clues {total}</small>
++        <small>
++          {picked.empty} empty
++          {picked.remaining !== null && ` · ${picked.remaining} left of 45`}
++          {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
++        </small>
+       </div>
+       <div className="sum-actions">
+         <button type="button" disabled={!onFill} onClick={onFill}>Auto Notes</button>
+--- a/src/lib/killer/engine.ts
++++ b/src/lib/killer/engine.ts
+@@ -1253,9 +1253,27 @@
+     .join("|");
+ }
+ 
+-export function selectionSummary(cells: number[], values: number[]) {
+-  const digits = [...new Set(cells)].map(i => values[i]).filter(Boolean);
+-  return { digits, total: digits.reduce((a,b) => a+b,0), empty: new Set(cells).size - digits.length };
++export function selectionSummary(cells: number[], values: number[], cages: Cage[] = []) {
++  const selected = new Set(cells);
++  const digits = [...selected].map(i => values[i]).filter(Boolean);
++  const empty = selected.size - digits.length;
++  // A complete cage accounts for all its cells, including any entered digits.
++  const uncovered = new Set(selected);
++  let total = 0;
++  for (const cage of cages) {
++    if (!cage.cells.every(i => selected.has(i))) continue;
++    total += cage.sum;
++    for (const i of cage.cells) uncovered.delete(i);
++  }
++  let unknown = 0;
++  for (const i of uncovered) {
++    if (values[i]) total += values[i];
++    else unknown++;
++  }
++  const oneHouse = selected.size > 0 && selected.size < 9 &&
++    [boxOf, rowOf, colOf].some(unit => cells.every(i => unit(i) === unit(cells[0])));
++  const remaining = oneHouse && !unknown ? 45 - total : null;
++  return { digits, total, empty, unknown, remaining };
+ }
+ 
+ // Keep a digit only when the remaining cage can still be completed.
