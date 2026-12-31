@@ -1,0 +1,369 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -52,6 +52,7 @@
+   recordWin,
+   todayKey,
+   writeSave,
++  defaultOptions,
+   type Save,
+   type SavedGame,
+ } from "@/lib/killer/save";
+@@ -185,6 +186,9 @@
+     if (meta) meta.setAttribute("content", save.monochrome ? (save.theme === "ink" ? "#111111" : "#ffffff") : (save.theme === "ink" ? "#121110" : "#f4f1ec"));
+     setSoundEnabled(save.sound);
+   }, [save.theme, save.sound, save.monochrome]);
++  useEffect(() => {
++    if (ready) writeSave(saveRef.current);
++  }, [ready, save.options, save.theme, save.sound, save.monochrome, save.peers]);
+ 
+   useEffect(() => {
+     if (!play || cagesConnected(play.puzzle.cages)) return;
+@@ -283,7 +287,7 @@
+     };
+     window.addEventListener("keydown", onKey);
+     return () => window.removeEventListener("keydown", onKey);
+-  }, [settings, pendingErase]);
++  }, [settings, pendingErase, save.options]);
+ 
+   const bad = useMemo(
+     () => play ? play.checked.flatMap((flag,i)=>flag ? [i] : []) : [],
+@@ -310,7 +314,7 @@
+       const selected = marked.length ? marked : prev.selected == null ? [] : [prev.selected];
+       // Filter before toggling so blocked cells never prevent group removal.
+       const targets = selected.filter((i) =>
+-        !prev.values[i] && !PEERS[i].some((peer) => prev.values[peer] === digit)
++        !prev.values[i] && (!save.options.guardNotes || !PEERS[i].some((peer) => prev.values[peer] === digit))
+       );
+       if (!targets.length) return;
+       const notes = prev.notes.slice();
+@@ -345,7 +349,7 @@
+     const seen = new Set(PEERS[i]);
+     const cage = prev.puzzle.cages.find((c) => c.cells.includes(i));
+     cage?.cells.forEach((cell) => seen.add(cell));
+-    for (const cell of seen) notes[cell] = (notes[cell] ?? 0) & clearBit;
++    if (save.options.cleanNotes) for (const cell of seen) notes[cell] = (notes[cell] ?? 0) & clearBit;
+     const won = values.every((v, idx) => v === prev.puzzle.solution[idx]);
+     playPlace();
+     patch(() => ({
+@@ -381,7 +385,7 @@
+     const prev = playRef.current;
+     if (!prev || prev.paused || prev.won || pendingErase) return;
+     const cells = group.length ? [...new Set(group)] : prev.selected == null ? [] : [prev.selected];
+-    if (cells.length > 1) {
++    if (save.options.confirmErase && cells.length > 1) {
+       setPendingErase(cells);
+       return;
+     }
+@@ -523,6 +527,7 @@
+         <PlayView
+           play={play}
+           bad={bad}
++          options={save.options}
+           peers={save.peers}
+           onBack={() => setScreen("home")}
+           onSelect={(i) => patch((p) => ({ ...p, selected: i }))}
+@@ -557,7 +562,7 @@
+           </button>
+         </Modal>
+       )}
+-      {play?.paused && screen === "play" && (
++      {!settings && play?.paused && screen === "play" && (
+         <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
+           <p className="time">{formatClock(play.elapsed)}</p>
+           <p className="quiet">{play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}</p>
+@@ -603,6 +608,7 @@
+       )}
+       {settings && (
+         <Modal title="Settings" onClose={() => setSettings(false)}>
++          <div className="preferences">
+           <p className="side-label">Surface</p>
+           <div className="seg" role="group" aria-label="Theme">
+             <button
+@@ -647,6 +653,25 @@
+           >
+             {save.peers ? "House highlight on" : "House highlight off"}
+           </button>
++          {Object.entries(optionGroups).map(([title, rows]) => (
++            <fieldset key={title}>
++              <legend>{title}</legend>
++              {rows.map(([key, label]) => (
++                <label key={key}>
++                  {label}
++                  <input type="checkbox" role="switch" checked={save.options[key]}
++                    onChange={() => setSave(s => ({ ...s, options: {
++                      ...s.options, [key]: !s.options[key]
++                    }}))} />
++                </label>
++              ))}
++            </fieldset>
++          ))}
++          <button className="btn btn-quiet btn-block" type="button"
++            onClick={() => setSave(s => ({ ...s, options: { ...defaultOptions } }))}>
++            Reset gameplay and keypad options
++          </button>
++          </div>
+           <button type="button" className="btn btn-primary btn-block" onClick={() => setSettings(false)}>
+             Done
+           </button>
+@@ -656,6 +681,73 @@
+   );
+ }
+ 
++const optionGroups = {
++  "Pencil marks": [
++    [
++      "guardNotes",
++      "Block notes already in the row, column or box"
++    ],
++    [
++      "cleanNotes",
++      "Remove matching notes when placing a digit"
++    ]
++  ],
++  "Playing": [
++    [
++      "instantCheck",
++      "Show mistakes immediately"
++    ],
++    [
++      "confirmErase",
++      "Confirm before erasing multiple cells"
++    ],
++    [
++      "tapAway",
++      "Tap outside a dragged selection to clear it"
++    ],
++    [
++      "useClues",
++      "Include complete cage totals in Sum"
++    ],
++    [
++      "showBlocked",
++      "Show ruled-out combinations in gray"
++    ]
++  ],
++  "Board": [
++    [
++      "sameDigits",
++      "Highlight matching digits"
++    ],
++    [
++      "highlightCage",
++      "Highlight the selected cage"
++    ],
++    [
++      "timer",
++      "Show timer during play"
++    ]
++  ],
++  "Keypad": [
++    [
++      "largeKeys",
++      "Large digits"
++    ],
++    [
++      "keyCounts",
++      "Show remaining counts"
++    ],
++    [
++      "blueKeys",
++      "Blue digits"
++    ],
++    [
++      "keyGaps",
++      "Small gaps when space allows"
++    ]
++  ]
++} as const;
++
+ function Home({
+   ready,
+   today,
+@@ -914,6 +1006,7 @@
+ function PlayView({
+   play,
+   bad,
++  options,
+   peers,
+   onBack,
+   onSelect,
+@@ -933,6 +1026,7 @@
+ }: {
+   play: Play;
+   bad: number[];
++  options: Save["options"];
+   peers: boolean;
+   onBack: () => void;
+   onSelect: (i: number | null) => void;
+@@ -1053,7 +1147,7 @@
+     return ids;
+   }, [sumCells, play.puzzle]);
+   const summedCages = summedIds.map((id) => play.puzzle.cages[id]);
+-  const picked = selectionSummary(sumCells, play.values, summedCages);
++  const picked = selectionSummary(sumCells, play.values, options.useClues ? summedCages : []);
+ 
+   function commitSum(next: number[]) {
+     sumRef.current = next;
+@@ -1077,7 +1171,7 @@
+   }
+ 
+   function tapGroup(i: number) {
+-    if (!additiveTaps.current && !sumRef.current.includes(i)) {
++    if (options.tapAway && !additiveTaps.current && !sumRef.current.includes(i)) {
+       dismissGroup(i);
+       return;
+     }
+@@ -1159,7 +1253,7 @@
+ 
+   return (
+     <main className="play" onClickCapture={(e) => {
+-      if (panel !== "Cage" || !sumRef.current.length || !(e.target instanceof Element)) return;
++      if (!options.tapAway || panel !== "Cage" || !sumRef.current.length || !(e.target instanceof Element)) return;
+       if (e.target.closest(".board, button, input, select, a, [role=button]")) return;
+       dismissGroup();
+     }}>
+@@ -1185,7 +1279,7 @@
+         ) : (
+           <>
+             <h1>{title}</h1>
+-            <span className="clock" aria-label="Elapsed time">
++            <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
+               {formatClock(play.elapsed)}
+             </span>
+             <button type="button" className="icon-btn" onClick={onPause} aria-label="Pause">
+@@ -1216,12 +1310,12 @@
+                 const cage = cageIndexAt(play.puzzle.cages, i);
+                 const head = cage >= 0 && cageHead(play.puzzle.cages[cage]) === i;
+                 const selected = play.selected === i && (!sumCells.length || sumSet.has(i));
+-                const same = !selected && focusDigit > 0 && value === focusDigit;
+-                const inCage = !selected && !same && cage === selectedCage && selectedCage >= 0;
++                const same = options.sameDigits && !selected && focusDigit > 0 && value === focusDigit;
++                const inCage = options.highlightCage && !selected && !same && cage === selectedCage && selectedCage >= 0;
+                 const peer = !selected && !same && !inCage && peers && play.selected != null && PEERS[play.selected].includes(i);
+                 const coached = coachCells.has(i) && !selected;
+                 const inSum = sumSet.has(i);
+-                const conflict = bad.includes(i) || (play.checked[i] && value !== 0);
++                const conflict = (options.instantCheck && !!value && value !== play.puzzle.solution[i]) || bad.includes(i) || (play.checked[i] && value !== 0);
+                 const cls = ["cell"];
+                 if(play.puzzle.givens?.includes(i)) cls.push("given");
+                 if (colOf(i) === 8) cls.push("edge-r");
+@@ -1277,7 +1371,7 @@
+                   key={i}
+                   d={d}
+                   className={
+-                    (sumCells.length > 0 ? summedIds.includes(i) : i === selectedCage) ? "cage-line is-hot" : "cage-line"
++                    (sumCells.length > 0 ? summedIds.includes(i) : options.highlightCage && i === selectedCage) ? "cage-line is-hot" : "cage-line"
+                   }
+                 />
+               ))}
+@@ -1355,7 +1449,7 @@
+             summing={summing}
+             onFill={picked.empty ? () => onFillNotes(sumCells) : undefined}
+           />
+-          {!summing && <ComboReadout play={play} onToggle={onToggleStruck} onFillNotes={onFillNotes} />}
++          {!summing && <ComboReadout showBlocked={options.showBlocked} play={play} onToggle={onToggleStruck} onFillNotes={onFillNotes} />}
+           </>}
+         </aside>
+         {panel === "Cage" && play.hint && play.hint.type !== "done" && (
+@@ -1374,12 +1468,16 @@
+             </div>
+           </section>
+         )}
+-        <div className="pad" aria-label="Digits">
++        <div className="pad" aria-label="Digits" data-large={options.largeKeys}
++          data-counts={options.keyCounts && panel === "Cage"} data-blue={options.blueKeys}
++          data-gaps={options.keyGaps}>
+           {Array.from({ length: 9 }, (_, n) => {
+             const d = n + 1;
+             return (
+               <button key={d} type="button" className="key" onClick={() => panel === "Cage" ? onDigit(d, sumCells) : toolKey(String(d))}>
+                 {d}
++                {options.keyCounts && panel === "Cage" &&
++                  <small>{Math.max(0, 9 - play.values.filter(v => v === d).length)}</small>}
+               </button>
+             );
+           })}
+@@ -1494,7 +1592,7 @@
+   return `${cage.sum}:${cage.cells.join(".")}:${combo.join("-")}`;
+ }
+ 
+-function ComboReadout({ play, onToggle, onFillNotes }: { play: Play; onFillNotes: (cells: number[]) => void; onToggle: (key: string) => void }) {
++function ComboReadout({ showBlocked, play, onToggle, onFillNotes }: { showBlocked: boolean; play: Play; onFillNotes: (cells: number[]) => void; onToggle: (key: string) => void }) {
+   if (play.selected == null) {
+     return (
+       <>
+@@ -1532,6 +1630,7 @@
+         {combos.map((combo) => {
+           const key = comboKey(cage, combo);
+           const blocked = !available.has(key);
++          if (blocked && !showBlocked) return null;
+           return (
+             <button
+               key={key}
+--- a/src/lib/killer/save.ts
++++ b/src/lib/killer/save.ts
+@@ -31,7 +31,25 @@
+   dailies: string[];
+ };
+ 
++export const defaultOptions = {
++  "guardNotes": true,
++  "cleanNotes": true,
++  "instantCheck": false,
++  "confirmErase": true,
++  "tapAway": true,
++  "useClues": true,
++  "showBlocked": true,
++  "sameDigits": true,
++  "highlightCage": true,
++  "timer": true,
++  "largeKeys": true,
++  "keyCounts": false,
++  "blueKeys": false,
++  "keyGaps": true
++};
++
+ export type Save = {
++  options: typeof defaultOptions;
+   version: 1;
+   theme: ThemeName;
+   sound: boolean;
+@@ -60,6 +78,7 @@
+ export function emptySave(): Save {
+   return {
+     version: 1,
++    options: { ...defaultOptions },
+     theme: "paper",
+     sound: true,
+     peers: true,
+@@ -79,6 +98,7 @@
+     return {
+       ...base,
+       ...parsed,
++      options: { ...defaultOptions, ...parsed.options },
+       stats: {
+         ...base.stats,
+         ...parsed.stats,
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1114,3 +1114,20 @@
+   /* Only reserve a gutter when all nine targets remain at least 44pt wide. */
+   .play-grid .pad {column-gap:clamp(0px,calc((100vw - 414px) / 8),2px)}
+ }
++
++.modal:has(.preferences) {max-height:calc(100dvh - 40px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
++.modal:has(.preferences) > button {flex-shrink:0}
++.preferences {display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:3px}
++.preferences > * {flex-shrink:0}
++.preferences fieldset {border:0;margin:0;padding:0;min-width:0}
++.preferences legend {font-size:17px;font-weight:650;padding:10px 0 4px}
++.preferences label {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:6px 0;border-top:1px solid #8995ab40;font-size:15px;line-height:1.25}
++.preferences input {appearance:none;flex:none;width:44px;height:26px;background:#858a95;border-radius:14px;padding:3px;margin:0}
++.preferences input::before {content:"";display:block;width:20px;height:20px;border-radius:50%;background:white}
++.preferences input:checked {background:#1766cb}
++.preferences input:checked::before {transform:translateX(18px)}
++.play-grid .pad[data-gaps=false] {column-gap:0}
++.play-grid .pad[data-blue=true] .key {color:#315bb1}
++.play-grid .pad[data-counts=true] .key {flex-direction:column;gap:1px;font-size:clamp(30px,10vw,45px)}
++.play-grid .pad[data-counts=true] small {font-size:11px;color:#52617a}
++.play-grid .pad[data-large=false] .key {font-size:26px}
