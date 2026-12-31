@@ -1,0 +1,65 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -307,7 +307,11 @@
+     unlockAudio();
+     const marked = group ?? groupRef.current;
+     if (prev.noteMode) {
+-      const targets = (marked.length ? marked : prev.selected == null ? [] : [prev.selected]).filter((i) => !prev.values[i]);
++      const selected = marked.length ? marked : prev.selected == null ? [] : [prev.selected];
++      // Filter before toggling so blocked cells never prevent group removal.
++      const targets = selected.filter((i) =>
++        !prev.values[i] && !PEERS[i].some((peer) => prev.values[peer] === digit)
++      );
+       if (!targets.length) return;
+       const notes = prev.notes.slice();
+       const bit = 1 << digit;
+@@ -1039,8 +1043,6 @@
+   const selectedCage = play.selected == null ? -1 : cageIndexAt(play.puzzle.cages, play.selected);
+   const focusDigit = play.selected == null ? 0 : play.values[play.selected];
+   const coachCells = new Set(play.hint && play.hint.type !== "done" ? play.hint.cells : []);
+-  const counts = Array.from({ length: 10 }, () => 0);
+-  for (const v of play.values) if (v) counts[v] += 1;
+   const sumSet = useMemo(() => new Set(sumCells), [sumCells]);
+   const summedIds = useMemo(() => {
+     const ids: number[] = [];
+@@ -1375,11 +1377,9 @@
+         <div className="pad" aria-label="Digits">
+           {Array.from({ length: 9 }, (_, n) => {
+             const d = n + 1;
+-            const left = 9 - counts[d];
+             return (
+-              <button key={d} type="button" className={panel !== "Cage" ? "key cw-number" : left === 0 ? "key is-out" : "key"} onClick={() => panel === "Cage" ? onDigit(d, sumCells) : toolKey(String(d))}>
++              <button key={d} type="button" className="key" onClick={() => panel === "Cage" ? onDigit(d, sumCells) : toolKey(String(d))}>
+                 {d}
+-                {panel === "Cage" && <small>{left}</small>}
+               </button>
+             );
+           })}
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1076,7 +1076,6 @@
+ .cw-tabs button[aria-pressed=true] {background:#1c2841; color:white}
+ .tools.cw-extra {grid-template-columns:1fr 1fr 1.35fr 2.7fr}
+ .tools.cw-extra button:not(:last-child) {background:white}
+-.key.cw-number {color:#1766cb}
+ .cw-work {display:flex; flex-direction:column; gap:6px; min-height:0; flex:1}
+ .cw-query {justify-content:space-between;align-items:end;font-size:13px;font-weight:600}
+ .cw-query label {width:31%}
+@@ -1101,3 +1100,17 @@
+   .play-grid .side:has(.cw-work) {display:flex;flex-direction:column;align-self:stretch}
+   .cw-options {min-height:40px}
+ }
++
++/* Keep all nine hit areas inside separate grid tracks. */
++.play-grid .pad {background:white; column-gap:0}
++.play-grid .pad .key {
++  padding:0; min-width:0; border:0; border-radius:0; box-shadow:none;
++  color:#000; background:transparent; touch-action:manipulation;
++  font:400 40px/1 var(--font-board, "Inter", -apple-system, sans-serif); font-variant-numeric:tabular-nums;
++}
++.play-grid .pad .key:active {background:#e1e5ec}
++@media(max-width:959px) and (orientation:portrait) {
++  .play-grid .pad .key {font-size:clamp(32px,11.67vw,52px); min-height:clamp(49px,14.4vw,64px)}
++  /* Only reserve a gutter when all nine targets remain at least 44pt wide. */
++  .play-grid .pad {column-gap:clamp(0px,calc((100vw - 414px) / 8),2px)}
++}
