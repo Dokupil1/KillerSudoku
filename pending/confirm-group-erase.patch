@@ -1,0 +1,108 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -162,6 +162,7 @@
+   const credited = useRef(false);
+   const saveRef = useRef(save);
+   const playRef = useRef(play);
++  const [pendingErase, setPendingErase] = useState<number[] | null>(null);
+   const groupRef = useRef<number[]>([]);
+   const screenRef = useRef(screen);
+   saveRef.current = save;
+@@ -253,7 +254,7 @@
+     const onKey = (e: KeyboardEvent) => {
+       if (screenRef.current !== "play") return;
+       const current = playRef.current;
+-      if (!current || current.paused || current.won || settings) return;
++      if (!current || current.paused || current.won || settings || pendingErase) return;
+       const target = e.target as HTMLElement | null;
+       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+       if (e.key >= "1" && e.key <= "9") {
+@@ -282,7 +283,7 @@
+     };
+     window.addEventListener("keydown", onKey);
+     return () => window.removeEventListener("keydown", onKey);
+-  }, [settings]);
++  }, [settings, pendingErase]);
+ 
+   const bad = useMemo(
+     () => play ? play.checked.flatMap((flag,i)=>flag ? [i] : []) : [],
+@@ -372,17 +373,30 @@
+     });
+   }
+ 
+-  function erase() {
++  function erase(group = groupRef.current) {
+     const prev = playRef.current;
+-    if (!prev || prev.won || prev.selected == null) return;
+-    const i = prev.selected;
+-    if (prev.puzzle.givens?.includes(i) || (!prev.values[i] && !prev.notes[i])) return;
++    if (!prev || prev.paused || prev.won || pendingErase) return;
++    const cells = group.length ? [...new Set(group)] : prev.selected == null ? [] : [prev.selected];
++    if (cells.length > 1) {
++      setPendingErase(cells);
++      return;
++    }
++    eraseCells(cells);
++  }
++
++  function eraseCells(cells: number[]) {
++    const prev = playRef.current;
++    if (!prev || prev.paused || prev.won) return;
++    const editable = cells.filter(i => !prev.puzzle.givens?.includes(i) && (prev.values[i] || prev.notes[i]));
++    if (!editable.length) return;
+     const values = prev.values.slice();
+     const notes = prev.notes.slice();
+     const checked = prev.checked.slice();
+-    values[i] = 0;
+-    notes[i] = 0;
+-    checked[i] = false;
++    for (const i of editable) {
++      values[i] = 0;
++      notes[i] = 0;
++      checked[i] = false;
++    }
+     playErase();
+     patch(() => ({ ...withHistory(prev), values, notes, checked, hint: null, won: false, running: true, started: true }));
+   }
+@@ -525,6 +539,20 @@
+           onPause={() => patch((p) => ({ ...p, paused: true }))}
+         />
+       )}
++      {pendingErase && screen === "play" && (
++        <Modal title={`Erase selection (${pendingErase.length} cells)?`} onClose={() => setPendingErase(null)}>
++          <p>This will erase all entered numbers and notes in the selected cells. Prefilled numbers will stay.</p>
++          <button type="button" autoFocus className="btn btn-quiet btn-block" onClick={() => setPendingErase(null)}>
++            Cancel
++          </button>
++          <button type="button" className="btn btn-primary btn-block" onClick={() => {
++            eraseCells(pendingErase);
++            setPendingErase(null);
++          }}>
++            Erase Selected
++          </button>
++        </Modal>
++      )}
+       {play?.paused && screen === "play" && (
+         <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
+           <p className="time">{formatClock(play.elapsed)}</p>
+@@ -884,7 +912,7 @@
+   onFillNotes: (cells: number[]) => void;
+   onToggleStruck: (key: string) => void;
+   onGroup: (cells: number[]) => void;
+-  onErase: () => void;
++  onErase: (cells: number[]) => void;
+   onUndo: () => void;
+   onRedo: () => void;
+   onNotes: () => void;
+@@ -1251,7 +1279,10 @@
+             <Redo2 size={16} aria-hidden />
+             Redo
+           </button>
+-          <button type="button" className="tool" onClick={onErase} disabled={play.selected == null || play.puzzle.givens?.includes(play.selected)}>
++          <button type="button" className="tool" onClick={() => onErase(sumCells)}
++            disabled={sumCells.length
++              ? !sumCells.some(i => !play.puzzle.givens?.includes(i) && (play.values[i] || play.notes[i]))
++              : play.selected == null || play.puzzle.givens?.includes(play.selected)}>
+             <Eraser size={16} aria-hidden />
+             Erase
+           </button>
