@@ -1,0 +1,70 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -178,10 +178,11 @@
+ 
+   useEffect(() => {
+     document.documentElement.dataset.theme = save.theme;
++    document.documentElement.classList.toggle("monochrome", save.monochrome);
+     const meta = document.querySelector('meta[name="theme-color"]');
+-    if (meta) meta.setAttribute("content", save.theme === "ink" ? "#121110" : "#f4f1ec");
++    if (meta) meta.setAttribute("content", save.monochrome ? (save.theme === "ink" ? "#111111" : "#ffffff") : (save.theme === "ink" ? "#121110" : "#f4f1ec"));
+     setSoundEnabled(save.sound);
+-  }, [save.theme, save.sound]);
++  }, [save.theme, save.sound, save.monochrome]);
+ 
+   useEffect(() => {
+     if (!play || cagesConnected(play.puzzle.cages)) return;
+@@ -591,6 +592,14 @@
+           <button
+             type="button"
+             className="btn btn-quiet btn-block"
++            aria-pressed={save.monochrome}
++            onClick={() => setSave((s) => ({ ...s, monochrome: !s.monochrome }))}
++          >
++            Black &amp; White {save.monochrome ? "on" : "off"}
++          </button>
++          <button
++            type="button"
++            className="btn btn-quiet btn-block"
+             aria-pressed={save.sound}
+             onClick={() => setSave((s) => ({ ...s, sound: !s.sound }))}
+           >
+--- a/src/lib/killer/save.ts
++++ b/src/lib/killer/save.ts
+@@ -36,6 +36,7 @@
+   theme: ThemeName;
+   sound: boolean;
+   peers: boolean;
++  monochrome: boolean;
+   stats: Stats;
+   game: SavedGame | null;
+ };
+@@ -62,6 +63,7 @@
+     theme: "paper",
+     sound: true,
+     peers: true,
++    monochrome: false,
+     stats: blankStats(),
+     game: null,
+   };
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1044,3 +1044,18 @@
+   border-radius: 5px;
+   box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .15);
+ }
++
++/* Keep Paper and Ink independent of the color preference. */
++html.monochrome { filter: grayscale(1); }
++.monochrome .board .cell,
++.monochrome .board .sum {
++  background: white !important; /* override inline cage colors */
++}
++.monochrome .board .cell:is(.is-summed, .is-sel) {
++  outline: 3px solid black;
++  outline-offset: -3px;
++  box-shadow: none;
++}
++.monochrome .board:has(.cell.is-summed) .cell:not(.is-summed) {
++  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .34);
++}
