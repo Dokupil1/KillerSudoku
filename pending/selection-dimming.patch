@@ -1,0 +1,17 @@
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1033,3 +1033,14 @@
+   font-weight: 600;
+ }
+ .cage-heading button:disabled { opacity: .45; }
++
++/* Group selection: tint only backgrounds so digits and notes stay crisp. */
++.board:has(.cell.is-summed) .cell:not(.is-summed) {
++  box-shadow: inset 0 0 0 999px rgba(22, 33, 55, .34);
++}
++.board .cell.is-summed {
++  outline: 3px solid #0058bc;
++  outline-offset: -3px;
++  border-radius: 5px;
++  box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .15);
++}
