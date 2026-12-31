@@ -10,6 +10,7 @@ workflows:
         script: |
           set -eu
           unzip -qo CageworkBeta.zip
+          python3 selection.py
           cd CageworkBeta/ios/App
           test -f App.xcodeproj/project.pbxproj
           test -s App/public/game.js
@@ -36,6 +37,7 @@ workflows:
         script: |
           set -eu
           unzip -qo CageworkBeta.zip
+          python3 selection.py
           cd CageworkBeta/ios/App
           test -s App/public/game.js
           project=App.xcodeproj/project.pbxproj
