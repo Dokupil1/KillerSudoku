@@ -1,0 +1,66 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -33,6 +33,7 @@
+   cageOutline,
+   cagesConnected,
+   colOf,
++  cageCombos,
+   liveCombos,
+   groupPencils,
+   selectionSummary, starterCells,
+@@ -1348,7 +1349,8 @@
+   const index = cageIndexAt(play.puzzle.cages, play.selected);
+   const cage = play.puzzle.cages[index];
+   if (!cage) return null;
+-  const combos = liveCombos(cage, play.values);
++  const combos = cageCombos(cage.sum, cage.cells.length);
++  const available = new Set(liveCombos(cage, play.values).map(combo => comboKey(cage, combo)));
+   const struck = new Set(play.struck ?? []);
+   const filled = cage.cells.filter((i) => play.values[i] > 0).length;
+   return (
+@@ -1365,26 +1367,27 @@
+           Auto Notes
+         </button>
+       </div>
+-      {combos.length === 0 ? (
++      {available.size === 0 && (
+         <p className="quiet">No set still fits what is placed.</p>
+-      ) : (
+-        <div className="sets">
+-          {combos.map((combo) => {
+-            const key = comboKey(cage, combo);
+-            return (
+-              <button
+-                key={key}
+-                type="button"
+-                className={struck.has(key) ? "set is-struck" : "set"}
+-                aria-pressed={struck.has(key)}
+-                onClick={() => onToggle(key)}
+-              >
+-                {combo.join(" ")}
+-              </button>
+-            );
+-          })}
+-        </div>
+       )}
++      <div className="sets">
++        {combos.map((combo) => {
++          const key = comboKey(cage, combo);
++          const blocked = !available.has(key);
++          return (
++            <button
++              key={key}
++              type="button"
++              disabled={blocked}
++              className={blocked || struck.has(key) ? "set is-struck" : "set"}
++              aria-pressed={struck.has(key)}
++              onClick={() => onToggle(key)}
++            >
++              {combo.join(" ")}
++            </button>
++          );
++        })}
++      </div>
+     </>
+   );
+ }
