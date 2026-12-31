@@ -1,0 +1,112 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -869,7 +869,7 @@
+   bad: number[];
+   peers: boolean;
+   onBack: () => void;
+-  onSelect: (i: number) => void;
++  onSelect: (i: number | null) => void;
+   onDigit: (d: number, cells: number[]) => void;
+   onFillNotes: (cells: number[]) => void;
+   onToggleStruck: (key: string) => void;
+@@ -895,6 +895,7 @@
+   const sumRef = useRef<number[]>([]);
+   const [sumCells, setSumCells] = useState<number[]>([]);
+   const [summing, setSumming] = useState(false);
++  const additiveTaps = useRef(false);
+   const gesture = useRef<{
+     id: number;
+     start: number;
+@@ -918,6 +919,7 @@
+   }, []);
+   useEffect(() => {
+     setSumming(false);
++    additiveTaps.current = false;
+     sumRef.current = [];
+     setSumCells([]);
+   }, [play.puzzle.id]);
+@@ -954,7 +956,25 @@
+     commitSum(cur.includes(i) ? cur.filter((n) => n !== i) : [...cur, i]);
+   }
+ 
++  function dismissGroup(next: number | null = null) {
++    clearSum();
++    setSumming(false);
++    onSelect(next);
++  }
++
++  function tapGroup(i: number) {
++    if (!additiveTaps.current && !sumRef.current.includes(i)) {
++      dismissGroup(i);
++      return;
++    }
++    toggleSumCell(i);
++    const cells = sumRef.current;
++    onSelect(cells.includes(i) ? i : cells[cells.length - 1] ?? null);
++    if (!cells.length && !additiveTaps.current) setSumming(false);
++  }
++
+   function clearSum() {
++    additiveTaps.current = false;
+     commitSum([]);
+   }
+ 
+@@ -996,6 +1016,7 @@
+     if (cell === current.last) return;
+     if (!current.moved) {
+       if (Math.hypot(e.clientX-current.x,e.clientY-current.y)<6) return;
++      additiveTaps.current = false;
+       current.mode = "select";
+       setSumming(true);
+       current.moved = true;
+@@ -1013,8 +1034,8 @@
+     onBoardPointerMove(e);
+     gesture.current = null;
+     if (current.mode === "select") {
+-      if (!current.moved) toggleSumCell(current.start);
+-      onSelect(current.last);
++      if (!current.moved) tapGroup(current.start);
++      else onSelect(current.last);
+       return;
+     }
+ 
+@@ -1023,7 +1044,11 @@
+   }
+ 
+   return (
+-    <main className="play">
++    <main className="play" onClickCapture={(e) => {
++      if (!sumRef.current.length || !(e.target instanceof Element)) return;
++      if (e.target.closest(".board, button, input, select, a, [role=button]")) return;
++      dismissGroup();
++    }}>
+       <header className="top">
+         <button type="button" className="icon-btn" onClick={onBack} aria-label="Back to desk">
+           <ArrowLeft size={20} />
+@@ -1032,7 +1057,7 @@
+           type="button"
+           className={summing ? "sum-toggle is-on" : "sum-toggle"}
+           aria-pressed={summing}
+-          onClick={() => {if(summing) clearSum(); setSumming(!summing)}}
++          onClick={() => {if (summing) dismissGroup(); else { additiveTaps.current = true; setSumming(true); }}}
+         >
+           {summing ? "Done" : "Select"}
+         </button>
+@@ -1041,7 +1066,7 @@
+             <h1 className="sum-live" aria-live="polite">
+               {sumCells.length} selected
+             </h1>
+-            <button type="button" className="clear-sum" onClick={()=>{clearSum();setSumming(false)}}>Clear</button>
++            <button type="button" className="clear-sum" onClick={()=>dismissGroup()}>Clear</button>
+           </>
+         ) : (
+           <>
+@@ -1109,7 +1134,7 @@
+                     aria-label={label}
+                     onClick={(e) => {
+                       if (e.detail !== 0) return;
+-                      if (summing) { toggleSumCell(i); onSelect(i); return; }
++                      if (summing) { tapGroup(i); return; }
+                       clearSum();
+                       onSelect(i);
+                     }}
