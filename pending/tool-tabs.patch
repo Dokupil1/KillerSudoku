@@ -1,0 +1,240 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -883,6 +883,30 @@
+   return color.map((n) => CAGE_FILLS[n]);
+ }
+ 
++type Panel = "Cage" | "Combinations" | "Calculator";
++
++// Evaluate only keypad tokens. Collapse products before adding terms.
++function calculate(expression: string): string {
++  if (!/^-?\d+(?:\.\d+)?(?:[+−×÷]\d+)*$/.test(expression)) return "Error";
++  const parts = expression.split(/([+−×÷])/);
++  let total = 0, term = Number(parts[0]);
++  for (let i = 1; i < parts.length; i += 2) {
++    const n = Number(parts[i + 1]);
++    switch (parts[i]) {
++      case "×": term *= n; break;
++      case "÷":
++        if (!n) return "Error";
++        term /= n;
++        break;
++      default:
++        total += term;
++        term = parts[i] === "+" ? n : -n;
++    }
++  }
++  const result = total + term;
++  return Math.abs(result) < 1e12 ? String(Number(result.toFixed(8))) : "Error";
++}
++
+ function PlayView({
+   play,
+   bad,
+@@ -931,6 +955,57 @@
+   const fills = useMemo(() => cageFills(play.puzzle.cages), [play.puzzle]);
+   const boardRef = useRef<HTMLDivElement>(null);
+   const sumRef = useRef<number[]>([]);
++  const [panel, setPanel] = useState<Panel>("Cage");
++  const [target, setTarget] = useState("");
++  const [size, setSize] = useState(3);
++  const [marked, setMarked] = useState<string[]>([]);
++  const [expr, setExpr] = useState("");
++  const [answer, setAnswer] = useState("");
++  const [log, setLog] = useState<string[]>([]);
++  const [searched, setSearched] = useState(false);
++  const results = searched && target ? cageCombos(Number(target), size) : [];
++  function toolKey(key: string) {
++    if (panel === "Combinations") {
++      if (key === "=") { setSearched(Boolean(target)); return; }
++      if (key === "Clear" || key === "Backspace" || /^\d$/.test(key)) setSearched(false);
++      if (key === "Clear") { setTarget(""); setMarked([]); }
++      else if (key === "Backspace") setTarget(target.slice(0, -1));
++      else if (/^\d$/.test(key)) setTarget(target.length === 2 || target === "0" ? key : target + key);
++      return;
++    }
++    if (key === "Clear") {
++      setExpr(""); setAnswer(""); setLog([]);
++    } else if (key === "Backspace") {
++      setExpr(expr.slice(0, -1)); setAnswer("");
++    } else if (key === "=") {
++      if (!expr || answer || !/\d$/.test(expr)) return;
++      const result = calculate(expr);
++      setAnswer(result);
++      if (result !== "Error") setLog(old => [expr + " = " + result, ...old].slice(0, 20));
++    } else if (/^\d$/.test(key)) {
++      if (!answer && expr.length >= 64) return;
++      setExpr(answer ? key : expr + key); setAnswer("");
++    } else if (/^[+−×÷]$/.test(key) && answer !== "Error") {
++      const base = answer || expr;
++      if (!base) { if (key === "−") setExpr("0−"); return; }
++      setExpr(base.replace(/[+−×÷]$/, "") + key); setAnswer("");
++    }
++  }
++  useEffect(() => {
++    if (panel === "Cage" || play.paused || play.won) return;
++    const handle = (event: KeyboardEvent) => {
++      if (event.metaKey || event.altKey || event.ctrlKey) return;
++      const aliases: Record<string,string> = { "/": "÷", "*": "×", "-": "−", Enter: "=", Delete: "Clear" };
++      event.stopPropagation();
++      if (event.key === "Tab") return;
++      if ((event.key === "Enter" || event.key === " ") && event.target instanceof HTMLButtonElement) return;
++      event.preventDefault();
++      if (event.key === "Escape") setPanel("Cage");
++      else toolKey(aliases[event.key] ?? event.key);
++    };
++    window.addEventListener("keydown", handle, true);
++    return () => window.removeEventListener("keydown", handle, true);
++  });
+   const [sumCells, setSumCells] = useState<number[]>([]);
+   const [summing, setSumming] = useState(false);
+   const additiveTaps = useRef(false);
+@@ -1082,7 +1157,7 @@
+ 
+   return (
+     <main className="play" onClickCapture={(e) => {
+-      if (!sumRef.current.length || !(e.target instanceof Element)) return;
++      if (panel !== "Cage" || !sumRef.current.length || !(e.target instanceof Element)) return;
+       if (e.target.closest(".board, button, input, select, a, [role=button]")) return;
+       dismissGroup();
+     }}>
+@@ -1230,6 +1305,48 @@
+           </div>
+         </div>
+         <aside className="side" aria-live="polite">
++          <div className="cw-tabs" role="group" aria-label="Puzzle tools">
++            {(["Cage", "Combinations", "Calculator"] as const).map(name => (
++              <button key={name} type="button" aria-pressed={panel === name}
++                onClick={() => setPanel(name)}>{name}</button>
++            ))}
++          </div>
++          {panel === "Combinations" ? (
++            <div className="cw-work">
++              <div className="cw-query">
++                <label>Sum<input readOnly inputMode="none" value={target} placeholder="1–45" /></label>
++                <div>Cells<div className="cw-step">
++                  <button aria-label="Fewer cells" disabled={size === 1} onClick={() => setSize(size - 1)}>−</button>
++                  {size}
++                  <button aria-label="More cells" disabled={size === 9} onClick={() => setSize(size + 1)}>+</button>
++                </div></div>
++                <button className="cw-find" disabled={!target} onClick={() => toolKey("=")}>Find</button>
++              </div>
++              <small>{!target ? "Enter a sum using the number keys above." :
++                !searched ? "Choose the number of cells and tap Find." :
++                !results.length ? "No combinations without repeated digits." :
++                results.length + (results.length === 1 ? " combination" : " combinations")}</small>
++              <div className="cw-options" key={target + ":" + size}>
++                {results.map(combo => {
++                  const id = combo.join("");
++                  const off = marked.includes(id);
++                  return <button key={id} aria-pressed={off} onClick={() =>
++                    setMarked(old => off ? old.filter(x => x !== id) : [...old,id])}>{combo.join(" ")}</button>;
++                })}
++              </div>
++            </div>
++          ) : panel === "Calculator" ? (
++            <div className="cw-work">
++              <div className="cw-display"><span>{expr || "0"}</span><strong>{answer}</strong></div>
++              <div className="cw-ops">
++                {["+", "−", "×", "÷", "="].map(op =>
++                  <button key={op} onClick={() => toolKey(op)}>{op}</button>)}
++              </div>
++              <div className="cw-history" key={log[0]}>
++                {log.length ? log.map((item, i) => <div key={i}>{item}</div>) : "Use the number keys above"}
++              </div>
++            </div>
++          ) : <>
+           <SumReadout
+             picked={picked}
+             cages={summedCages}
+@@ -1237,8 +1354,9 @@
+             onFill={picked.empty ? () => onFillNotes(sumCells) : undefined}
+           />
+           {!summing && <ComboReadout play={play} onToggle={onToggleStruck} onFillNotes={onFillNotes} />}
++          </>}
+         </aside>
+-        {play.hint && play.hint.type !== "done" && (
++        {panel === "Cage" && play.hint && play.hint.type !== "done" && (
+           <section className="coach" aria-live="polite">
+             <h2>{play.hint.title}</h2>
+             <p>{play.hint.body}</p>
+@@ -1259,13 +1377,21 @@
+             const d = n + 1;
+             const left = 9 - counts[d];
+             return (
+-              <button key={d} type="button" className={left === 0 ? "key is-out" : "key"} onClick={() => onDigit(d, sumCells)}>
++              <button key={d} type="button" className={panel !== "Cage" ? "key cw-number" : left === 0 ? "key is-out" : "key"} onClick={() => panel === "Cage" ? onDigit(d, sumCells) : toolKey(String(d))}>
+                 {d}
+-                <small>{left}</small>
++                {panel === "Cage" && <small>{left}</small>}
+               </button>
+             );
+           })}
+         </div>
++        {panel !== "Cage" ? (
++          <div className="tools cw-extra">
++            <button onClick={() => toolKey("0")}>0</button>
++            <button aria-label="Backspace" onClick={() => toolKey("Backspace")}>⌫</button>
++            <button onClick={() => toolKey("Clear")}>Clear</button>
++            <button onClick={() => setPanel("Cage")}>Back to Puzzle</button>
++          </div>
++        ) : (
+         <div className="tools">
+           <button type="button" className={play.noteMode ? "tool is-on" : "tool"} aria-pressed={play.noteMode} onClick={onNotes}>
+             <Pencil size={16} aria-hidden />
+@@ -1295,6 +1421,7 @@
+             Check
+           </button>
+         </div>
++        )}
+       </div>
+     </main>
+   );
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1059,3 +1059,45 @@
+ .monochrome .board:has(.cell.is-summed) .cell:not(.is-summed) {
+   box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .34);
+ }
++
++/* The lower panel shares the puzzle keypad. */
++.cw-tabs,.cw-ops,.cw-query,.cw-step,.cw-display,.cw-options {
++  display:flex; align-items:center; gap:5px;
++}
++.cw-tabs {
++  position:sticky; top:0; z-index:2; padding:3px; gap:2px;
++  background:#f1f4f9; border-radius:13px; margin-bottom:6px;
++}
++.cw-tabs button,.cw-work button,.tools.cw-extra button {
++  background:#edf4ff; color:#155ab3; border:0; border-radius:10px;
++  min-height:40px; font-size:14px; font-weight:600; padding:0 6px;
++}
++.cw-tabs button {flex:1 1 auto; background:transparent; color:#52617a; font-size:13px; padding:0 3px}
++.cw-tabs button[aria-pressed=true] {background:#1c2841; color:white}
++.tools.cw-extra {grid-template-columns:1fr 1fr 1.35fr 2.7fr}
++.tools.cw-extra button:not(:last-child) {background:white}
++.key.cw-number {color:#1766cb}
++.cw-work {display:flex; flex-direction:column; gap:6px; min-height:0; flex:1}
++.cw-query {justify-content:space-between;align-items:end;font-size:13px;font-weight:600}
++.cw-query label {width:31%}
++.cw-query input {
++  display:block; width:100%; height:40px; border:2px solid #1766cb; border-radius:10px;
++  background:#edf4ff; color:#155ab3; text-align:center; font-size:21px; font-weight:600;
++}
++.cw-step {gap:9px;font-size:19px}
++.cw-step button {width:40px; font-size:22px}
++.cw-work .cw-find,.cw-ops button:last-child {background:#1766cb;color:white;min-width:56px}
++.cw-work button:disabled {opacity:.45}
++.cw-options {flex-wrap:wrap;overflow-y:auto;overscroll-behavior:contain;align-content:flex-start;max-height:230px}
++.cw-options button {background:#f3f6fb;color:#18243a;min-width:18%;white-space:nowrap}
++.cw-options button[aria-pressed=true] {opacity:.38}
++.cw-display {justify-content:space-between;min-height:49px;font-size:19px;overflow-wrap:anywhere;overflow-y:auto}
++.cw-display strong {font-size:26px}
++.cw-ops button {flex:1; font-size:23px; min-height:44px}
++.cw-history {font-size:14px;color:var(--color-muted);overflow:auto;max-height:130px;overflow-wrap:anywhere}
++@media(max-width:959px) and (orientation:portrait) {
++  .play-grid .board-wrap {width:min(100%,max(185px,calc(100dvh - 315px - env(safe-area-inset-bottom))),36rem)}
++  .play-grid:has(.cw-work) .board-wrap {width:min(100%,max(175px,calc(100dvh - 395px - env(safe-area-inset-bottom))),36rem)}
++  .play-grid .side:has(.cw-work) {display:flex;flex-direction:column;align-self:stretch}
++  .cw-options {min-height:40px}
++}
