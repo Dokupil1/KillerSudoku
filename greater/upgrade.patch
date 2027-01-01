@@ -270,7 +270,7 @@
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">
              {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
-@@ -744,6 +826,42 @@
+@@ -744,6 +826,43 @@
        {settings && (
          <Modal title="Settings" onClose={() => setSettings(false)}>
            <div className="preferences">
@@ -301,7 +301,8 @@
 +              <p>I built Cagework because I wanted to play it. I hope you enjoy playing it as much as I do.</p>
 +              <p><strong>Michael Dokupil</strong><br/><em>Creator of Cagework</em></p>
 +              <p><strong>Tell me what you think</strong></p>
-+              <p>Have an idea for a feature? Found a bug? Think a Level 7 puzzle belongs in Level 10? I’d love to hear from you. Please include the game number.</p>
++              <p>Have an idea for a feature? Found a bug? Think a Level 7 puzzle belongs in Level 10? I’d love to hear from you.</p>
++              <p>If you’re writing about a particular puzzle, please include its game number.</p>
 +              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Contact support ↗</a>
 +              <p><strong>Buy Michael a Coffee ☕</strong></p>
 +              <p>Cagework is a hobby and will always be free. If you’ve enjoyed playing and would like to support its continued development, you’re welcome to leave a tip.</p>
@@ -313,7 +314,7 @@
            <p className="side-label">Surface</p>
            <div className="seg" role="group" aria-label="Theme">
              <button
-@@ -888,6 +1006,7 @@
+@@ -888,6 +1007,7 @@
  } as const;
  
  function Home({
@@ -321,7 +322,7 @@
    ready,
    today,
    dailyDone,
-@@ -900,6 +1019,7 @@
+@@ -900,6 +1020,7 @@
    onRecord,
    onSettings,
  }: {
@@ -329,7 +330,7 @@
    ready: boolean;
    today: string;
    dailyDone: boolean;
-@@ -945,7 +1065,13 @@
+@@ -945,7 +1066,13 @@
        <header>
          <p className="kicker">Killer sudoku</p>
          <h1 className="display">Cagework</h1>
@@ -344,7 +345,7 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -956,23 +1082,25 @@
+@@ -956,23 +1083,25 @@
            </span>
          </button>
        )}
@@ -373,7 +374,7 @@
        </section>
        <nav className="foot-links">
          <button type="button" className="linkish" onClick={onHow}>
-@@ -1003,6 +1131,7 @@
+@@ -1003,6 +1132,7 @@
        <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
        <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
        <div className="prose">
@@ -381,7 +382,7 @@
          <section>
            <h2>Rows, columns, boxes</h2>
            <p>Each one holds the digits 1 through 9 exactly once.</p>
-@@ -1045,8 +1174,8 @@
+@@ -1045,8 +1175,8 @@
  
  function Record({ save, onBack }: { save: Save; onBack: () => void }) {
    const rows: { id: string; label: string }[] = [
@@ -392,7 +393,7 @@
    ];
    return (
      <main className="sheet">
-@@ -1146,6 +1275,7 @@
+@@ -1146,6 +1276,7 @@
  }
  
  function PlayView({
@@ -400,7 +401,7 @@
    play,
    bad,
    options,
-@@ -1166,6 +1296,7 @@
+@@ -1166,6 +1297,7 @@
    onCheck,
    onPause,
  }: {
@@ -408,7 +409,7 @@
    play: Play;
    bad: number[];
    options: Save["options"];
-@@ -1424,8 +1555,10 @@
+@@ -1424,8 +1556,10 @@
          ) : (
            <>
              <h1 style={{minWidth:0, lineHeight:1.15}}>
@@ -420,7 +421,7 @@
              </h1>
              <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
                {formatClock(play.elapsed)}
-@@ -1477,7 +1610,7 @@
+@@ -1477,7 +1611,7 @@
                  else if (!inSum && peer) cls.push("is-peer");
                  const note = play.notes[i] ?? 0;
                  const label = `Row ${rowOf(i) + 1} column ${colOf(i) + 1}${value ? `, ${value}` : ", empty"}${
@@ -429,7 +430,7 @@
                  }`;
                  return (
                    <button
-@@ -1528,7 +1661,11 @@
+@@ -1528,7 +1662,11 @@
                <path d="M3 0V9M6 0V9M0 3H9M0 6H9" />
              </svg>
              <div className="sums" aria-hidden>
@@ -441,7 +442,7 @@
                  const head = cageHead(cage);
                  const tone = cageTone(cage, play.values, bad);
                  return (
-@@ -1729,7 +1866,7 @@
+@@ -1729,7 +1867,7 @@
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
          <small>
@@ -450,7 +451,7 @@
            {picked.empty} empty
            {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
          </small>
-@@ -1758,15 +1895,16 @@
+@@ -1758,15 +1896,16 @@
    const index = cageIndexAt(play.puzzle.cages, selected);
    const cage = play.puzzle.cages[index];
    if (!cage) return null;
@@ -470,7 +471,7 @@
          </p>
          <button
            type="button"
-@@ -1775,6 +1913,13 @@
+@@ -1775,6 +1914,13 @@
          >
            Auto Notes
          </button>
@@ -484,7 +485,7 @@
        </div>}
        {available.size === 0 && (
          <p className="quiet">No set still fits what is placed.</p>
-@@ -1793,7 +1938,7 @@
+@@ -1793,7 +1939,7 @@
                aria-pressed={struck.has(key)}
                onClick={() => onToggle(key)}
              >
