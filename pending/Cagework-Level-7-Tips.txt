@@ -1,0 +1,17 @@
+Cagework • Levels 7–10
+
+Find the missing cell
+45 − (23 + 18 + 1) = 3
+Every row, column and 3×3 box totals 45. Suppose two whole cages cover seven cells of a box and an eighth cell contains 1. Drag across those eight cells. Sum shows 42, so the last cell is 3.
+
+Look outside the box
+52 − 45 = 7
+Find a set of whole cages that covers a box plus just one extra cell. If their clues total 52, the cell outside the box must be 7. Try the same trick with two full rows and a total of 90.
+
+Reserve a pair
+16 = 7 + 9
+A two-cell cage totaling 16 must contain 7 and 9. If both cells lie in one row, cross those digits off elsewhere in that row, even before you know their order.
+
+Use a partial cage
+22 − (9 + 8) = 5
+If two cells of a four-cell cage totaling 22 already contain 9 and 8, the last pair is 1 and 4 or 2 and 3. If neither cell can take 1, only 2 and 3 remain.
