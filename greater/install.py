@@ -11,7 +11,7 @@ bank=unpack("bank")
 assert hashlib.sha256(bank).hexdigest()=="226f470dc1e95b35f56ab3b7d0cd8e9443f3a54af58b16aafe321977cce3ec02"
 assert list(map(len,json.loads(bank)))==[8334,8334,8333,8333,8333,8333]
 js=unpack("ui").replace(b'__gt__',bank).replace(b'__puzzles__',(lib/"puzzles.json").read_bytes())
-assert hashlib.sha256(js).hexdigest()=="035ebdf86d87d47a65550ea77eeb36f2395a8ba6098b1a55b18753a92e538eb3"
+assert hashlib.sha256(js).hexdigest()=="8b352c053d229f6b4a10770687f5debfc61cf5d5f359899d93cb002df2ec4115"
 css=web/"src/styles.css"
 old=css.read_bytes()
 subprocess.run(["patch","-p1","-F","0","-i",str(here/"upgrade.patch")],cwd=web,check=True)
@@ -26,3 +26,4 @@ src=project.read_text()
 assert "MARKETING_VERSION = 1.0;" in src
 project.write_text(src.replace("MARKETING_VERSION = 1.0;","MARKETING_VERSION = 2.0;"))
 print("Cagework 2.0 verified with 50,000 Greater Than puzzles")
+(app/"ios/App/App/CapacitorView.swift").write_bytes((here/"CapacitorView.swift").read_bytes())

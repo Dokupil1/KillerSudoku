@@ -103,7 +103,25 @@
    const [title, example, body] = pages[step];
    const last = step === pages.length - 1;
    const action = replay ? "Done" : kind === "advanced" ? "Play" : "Choose a game";
-@@ -244,7 +271,7 @@
+@@ -238,13 +265,25 @@
+   );
+ }
+ 
++function OpenTipJar() {
++  const [offline, setOffline] = useState(false);
++  return <>
++    <button className="btn btn-quiet btn-block" type="button" onClick={() => {
++      const bridge = (window as Window & {webkit?: {messageHandlers?: {cageworkTips?: {postMessage: (action: string) => void}}}}).webkit?.messageHandlers?.cageworkTips;
++      if (!bridge) { setOffline(true); return; }
++      bridge.postMessage("show");
++    }}>☕ Tip Jar</button>
++    {offline && <p role="status">Tips are available only in the iPhone app.</p>}
++  </>;
++}
++
+ export function Cagework() {
+   const [tour, setTour] = useState<Tour | null>(null);
+   const waiting = useRef<Play | null>(null);
    function finishGuide() {
      if (!tour) return;
      seenTours.add(tour);
@@ -112,7 +130,7 @@
      setTour(null);
      const next = waiting.current;
      waiting.current = null;
-@@ -254,6 +281,27 @@
+@@ -254,6 +293,27 @@
    const [ready, setReady] = useState(false);
    const [screen, setScreen] = useState<Screen>("home");
    const [play, setPlay] = useState<Play | null>(null);
@@ -140,7 +158,7 @@
    const [settings, setSettings] = useState(false);
    const credited = useRef(false);
    const saveRef = useRef(save);
-@@ -267,6 +315,9 @@
+@@ -267,6 +327,9 @@
  
    useEffect(() => {
      const loaded = loadSave();
@@ -150,7 +168,7 @@
      if (!seenTour("welcome") && !loaded.lastPlayed && !Object.keys(loaded.games).length &&
          !loaded.stats.solved) setTour("welcome");
      setSave(loaded);
-@@ -352,7 +403,7 @@
+@@ -352,7 +415,7 @@
      const onKey = (e: KeyboardEvent) => {
        if (screenRef.current !== "play") return;
        const current = playRef.current;
@@ -159,7 +177,7 @@
        const target = e.target as HTMLElement | null;
        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
        if (e.key >= "1" && e.key <= "9") {
-@@ -381,7 +432,7 @@
+@@ -381,7 +444,7 @@
      };
      window.addEventListener("keydown", onKey);
      return () => window.removeEventListener("keydown", onKey);
@@ -168,7 +186,7 @@
  
    const bad = useMemo(
      () => play ? play.checked.flatMap((flag,i)=>flag ? [i] : []) : [],
-@@ -435,6 +486,7 @@
+@@ -435,6 +498,7 @@
          const cages = prev.puzzle.cages;
          const cage = cages[cageIndexAt(cages, i)];
          if (!cage) return false;
@@ -176,7 +194,7 @@
          if (guardNotes) return !!(pencilMask(cage, prev.values, i) & bit);
          // With house checks off, enforce only the cage total and distinct digits.
          const required = [...cage.cells.map(j => prev.values[j]).filter(Boolean), digit];
-@@ -492,7 +544,7 @@
+@@ -492,7 +556,7 @@
    function fillNotes(cells: number[]) {
      const prev = playRef.current;
      if (!prev || prev.won || prev.paused || !cells.length) return;
@@ -185,7 +203,7 @@
      if (notes.every((mask,i) => mask === prev.notes[i])) return;
      playNote();
      patch(() => ({ ...withHistory(prev), notes, started: true, running: true, hint: null }));
-@@ -592,7 +644,7 @@
+@@ -592,7 +656,7 @@
      const prev = playRef.current;
      if (!prev || prev.won) return;
      unlockAudio();
@@ -194,7 +212,7 @@
      const cost = hint.type === "place" || hint.type === "study" ? 1 : 0;
      patch(() => ({ ...prev, hint, hints: prev.hints + cost }));
    }
-@@ -632,6 +684,10 @@
+@@ -632,6 +696,10 @@
      openPlay(saved ? fromSaved(saved) : deal(diff, null));
    }
  
@@ -205,7 +223,7 @@
    if (tour) return <div className="desk" data-theme={save.theme}><Guide kind={tour} replay={screen === "how"} finish={finishGuide}/></div>;
    return (
      <div
-@@ -641,8 +697,20 @@
+@@ -641,8 +709,20 @@
          unlockAudio();
        }}
      >
@@ -227,7 +245,7 @@
            ready={ready}
            today={today}
            dailyDone={dailyDone}
-@@ -659,7 +727,7 @@
+@@ -659,7 +739,7 @@
        {screen === "how" && <HowTo showGuide={setTour} onBack={() => setScreen("home")} />}
        {screen === "record" && <Record save={save} onBack={() => setScreen("home")} />}
        {screen === "play" && play && (
@@ -236,7 +254,7 @@
            play={play}
            bad={bad}
            options={save.options}
-@@ -701,6 +769,7 @@
+@@ -701,6 +781,7 @@
          <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">{play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}</p>
@@ -244,7 +262,7 @@
            <button type="button" className="btn btn-primary btn-block" onClick={() => patch((p) => ({ ...p, paused: false }))}>
              Resume
            </button>
-@@ -721,6 +790,7 @@
+@@ -721,6 +802,7 @@
        )}
        {play?.won && screen === "play" && (
          <Modal title="Solved" onClose={() => setScreen("home")}>
@@ -252,14 +270,14 @@
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">
              {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
-@@ -744,6 +814,22 @@
+@@ -744,6 +826,42 @@
        {settings && (
          <Modal title="Settings" onClose={() => setSettings(false)}>
            <div className="preferences">
 +          <section className="cw-help" aria-label="Cagework information">
 +            <details><summary>Privacy Policy</summary>
 +              <p>Effective January 1, 2027. Cagework works offline. Progress, notes, times, records and preferences stay on your device. We do not collect gameplay data, track you, sell data or use ads or analytics.</p>
-+              <p>Delete the app and its data to remove local saves. Offloading keeps them. Apple manages device backups and optional diagnostics. Opening our website shares network information with the host. GitHub support posts are public and stay visible until removed. Contact the repository owner to request removal.</p>
++              <p>Delete the app and its data to remove local saves. Offloading keeps them. Apple manages device backups and optional diagnostics. Apple processes voluntary tips. Cagework verifies purchases on your device and does not receive your payment details. Opening our website shares network information with the host. GitHub support posts are public and stay visible until removed. Contact the repository owner to request removal.</p>
 +              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/privacy.html" target="_blank" rel="noopener noreferrer">Full privacy policy ↗</a>
 +            </details>
 +            <details><summary>Support</summary>
@@ -267,15 +285,35 @@
 +              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Help and contact ↗</a>
 +            </details>
 +            <details><summary>About Cagework</summary>
-+              <p>Cagework for Sudoku · Version 2.0</p>
-+              <p>50,000 Classic puzzles and 50,000 Greater Than puzzles. To play with a friend, share the game number shown beside the level and choose Play a specific game number below the levels.</p>
++              <p><strong>Cagework for Sudoku · Version 2.0</strong></p>
++              <p>I’m a hobbyist who loves playing Killer Sudoku. In fact, I think it’s one of the finest puzzle games ever invented.</p>
++              <p>What makes Killer Sudoku so wonderful is its simplicity. You only need to know the numbers one through nine and how to add to 45. And yet, from those incredibly simple rules emerge puzzles that can be extraordinarily difficult to solve.</p>
++              <p>Every puzzle in Cagework is designed to be solved through logic alone. No guessing required.</p>
++              <p>That combination of simplicity, difficulty, intellectual stimulation and the certainty that a solution exists makes Killer Sudoku, in my opinion, superior to traditional Sudoku and virtually every other puzzle game.</p>
++              <p>After playing countless Killer Sudoku puzzles, I couldn’t find an app that did everything I wanted. So I decided to build one.</p>
++              <p>My goal was simple. Make the best Killer Sudoku app available anywhere.</p>
++              <ul style={{listStyle:"disc",paddingLeft:"1.3em"}}>
++                <li>100,000 puzzles</li><li>50,000 Classic Killer Sudoku puzzles</li>
++                <li>50,000 Greater Than Killer Sudoku puzzles</li><li>Ten levels of difficulty</li>
++                <li>Customizable solving tools</li><li>No advertisements</li><li>No subscriptions</li><li>No locked puzzles</li>
++              </ul>
++              <p><strong>Everything is free. Everything is optional.</strong></p>
++              <p>I built Cagework because I wanted to play it. I hope you enjoy playing it as much as I do.</p>
++              <p><strong>Michael Dokupil</strong><br/><em>Creator of Cagework</em></p>
++              <p><strong>Tell me what you think</strong></p>
++              <p>Have an idea for a feature? Found a bug? Think a Level 7 puzzle belongs in Level 10? I’d love to hear from you. Please include the game number.</p>
++              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Contact support ↗</a>
++              <p><strong>Buy Michael a Coffee ☕</strong></p>
++              <p>Cagework is a hobby and will always be free. If you’ve enjoyed playing and would like to support its continued development, you’re welcome to leave a tip.</p>
++              <OpenTipJar />
 +            </details>
++            <OpenTipJar />
 +          </section>
 +
            <p className="side-label">Surface</p>
            <div className="seg" role="group" aria-label="Theme">
              <button
-@@ -888,6 +974,7 @@
+@@ -888,6 +1006,7 @@
  } as const;
  
  function Home({
@@ -283,7 +321,7 @@
    ready,
    today,
    dailyDone,
-@@ -900,6 +987,7 @@
+@@ -900,6 +1019,7 @@
    onRecord,
    onSettings,
  }: {
@@ -291,7 +329,7 @@
    ready: boolean;
    today: string;
    dailyDone: boolean;
-@@ -945,7 +1033,13 @@
+@@ -945,7 +1065,13 @@
        <header>
          <p className="kicker">Killer sudoku</p>
          <h1 className="display">Cagework</h1>
@@ -306,7 +344,7 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -956,23 +1050,25 @@
+@@ -956,23 +1082,25 @@
            </span>
          </button>
        )}
@@ -335,7 +373,7 @@
        </section>
        <nav className="foot-links">
          <button type="button" className="linkish" onClick={onHow}>
-@@ -1003,6 +1099,7 @@
+@@ -1003,6 +1131,7 @@
        <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
        <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
        <div className="prose">
@@ -343,7 +381,7 @@
          <section>
            <h2>Rows, columns, boxes</h2>
            <p>Each one holds the digits 1 through 9 exactly once.</p>
-@@ -1045,8 +1142,8 @@
+@@ -1045,8 +1174,8 @@
  
  function Record({ save, onBack }: { save: Save; onBack: () => void }) {
    const rows: { id: string; label: string }[] = [
@@ -354,7 +392,7 @@
    ];
    return (
      <main className="sheet">
-@@ -1146,6 +1243,7 @@
+@@ -1146,6 +1275,7 @@
  }
  
  function PlayView({
@@ -362,7 +400,7 @@
    play,
    bad,
    options,
-@@ -1166,6 +1264,7 @@
+@@ -1166,6 +1296,7 @@
    onCheck,
    onPause,
  }: {
@@ -370,7 +408,7 @@
    play: Play;
    bad: number[];
    options: Save["options"];
-@@ -1424,8 +1523,10 @@
+@@ -1424,8 +1555,10 @@
          ) : (
            <>
              <h1 style={{minWidth:0, lineHeight:1.15}}>
@@ -382,7 +420,7 @@
              </h1>
              <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
                {formatClock(play.elapsed)}
-@@ -1477,7 +1578,7 @@
+@@ -1477,7 +1610,7 @@
                  else if (!inSum && peer) cls.push("is-peer");
                  const note = play.notes[i] ?? 0;
                  const label = `Row ${rowOf(i) + 1} column ${colOf(i) + 1}${value ? `, ${value}` : ", empty"}${
@@ -391,7 +429,7 @@
                  }`;
                  return (
                    <button
-@@ -1528,7 +1629,11 @@
+@@ -1528,7 +1661,11 @@
                <path d="M3 0V9M6 0V9M0 3H9M0 6H9" />
              </svg>
              <div className="sums" aria-hidden>
@@ -403,7 +441,7 @@
                  const head = cageHead(cage);
                  const tone = cageTone(cage, play.values, bad);
                  return (
-@@ -1729,7 +1834,7 @@
+@@ -1729,7 +1866,7 @@
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
          <small>
@@ -412,7 +450,7 @@
            {picked.empty} empty
            {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
          </small>
-@@ -1758,15 +1863,16 @@
+@@ -1758,15 +1895,16 @@
    const index = cageIndexAt(play.puzzle.cages, selected);
    const cage = play.puzzle.cages[index];
    if (!cage) return null;
@@ -432,7 +470,7 @@
          </p>
          <button
            type="button"
-@@ -1775,6 +1881,13 @@
+@@ -1775,6 +1913,13 @@
          >
            Auto Notes
          </button>
@@ -446,7 +484,7 @@
        </div>}
        {available.size === 0 && (
          <p className="quiet">No set still fits what is placed.</p>
-@@ -1793,7 +1906,7 @@
+@@ -1793,7 +1938,7 @@
                aria-pressed={struck.has(key)}
                onClick={() => onToggle(key)}
              >
@@ -457,7 +495,7 @@
          })}
 --- a/src/styles.css
 +++ b/src/styles.css
-@@ -1143,3 +1143,23 @@
+@@ -1143,3 +1143,24 @@
    .play-grid:has(.sum-readout) .side:has(.sets) {align-self:stretch;overflow-y:auto}
    .side .sum-readout ~ .sets {max-height:none;overflow:visible}
  }
@@ -481,3 +519,4 @@
 +.cw-help summary,.cw-help a {display:list-item;cursor:pointer;padding:12px 2px;min-height:46px;font-weight:600}
 +.cw-help a {display:block;text-decoration:underline;color:inherit}
 +.cw-help p {margin:6px 0;user-select:text}
++.cw-help:has(details:last-of-type[open]) > button {display:none}
