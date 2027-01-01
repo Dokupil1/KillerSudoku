@@ -6,7 +6,6 @@ app=Path("CageworkBeta")
 web=app/"web-source"
 lib=web/"src/lib/killer"
 def unpack(name):
-def unpack(name):
     return lzma.decompress(base64.b64decode(b"".join(p.read_bytes() for p in sorted(here.glob("gt.part*"))) if name=="bank" else (here/(name+".xz.b64")).read_bytes()))
 bank=unpack("bank")
 assert hashlib.sha256(bank).hexdigest()=="226f470dc1e95b35f56ab3b7d0cd8e9443f3a54af58b16aafe321977cce3ec02"
