@@ -14,9 +14,9 @@ bank = (web / "src/lib/killer/puzzles.json").read_bytes()
 code = lzma.decompress(base64.b64decode((here / "game.xz.b64").read_bytes()))
 assert code.count(b"__CAGEWORK_BANK__") == 1
 code = code.replace(b"__CAGEWORK_BANK__", bank)
-assert hashlib.sha256(code).hexdigest() == "1c62ecd17b45b23a106e5c968948b7eabf1cda0d09bd0c9f3ce4538b5489acf3"
+assert hashlib.sha256(code).hexdigest() == "79c952d99fb56995a976b0712836ab07b5c41f0d4b5593d6e61a184fe1cae0e7"
 for folder in [root / "www", root / "ios/App/App/public"]:
     (folder / "game.js").write_bytes(code)
     with (folder / "game.css").open("ab") as out:
         out.write(extra)
-print("Verified Cagework welcome and advanced guides")
+print("Verified Cagework level names and welcome options")
