@@ -215,7 +215,7 @@
 +            <input className="number-field" autoFocus inputMode="numeric" enterKeyHint="go" value={lookup}
 +              onChange={e=>setLookup(e.target.value.trim().replace(/^(?:#)/,"").replace(/^(\d{1,3}),(\d{3})$/,"$1$2"))}/>
 +          </label>
-+          <p aria-live="polite">{lookupError || (target ? (target.gt?"Greater Than":"Classic")+" · "+levelLabel(target.diff) : lookup?"Enter a number from 1 to 100,000.":"Choose any Classic or Greater Than puzzle.")}</p>
++          <p aria-live="polite">{lookupError || (target ? <><strong>{levelLabel(target.diff)}</strong><br/>{target.gt?"Greater Than Killer Sudoku":"Classic Killer Sudoku"}</> : lookup?"Enter a number from 1 to 100,000.":"Choose any Classic or Greater Than puzzle.")}</p>
 +          {replace && <p role="alert">This will replace your unfinished game{numberOf(prior)?" #"+numberOf(prior):""} at this level.</p>}
 +          <button className="btn btn-primary btn-block" type="submit" disabled={!target}>{replace?"Replace and play":prior && numberOf(prior)===num?"Continue":"Play"}</button>
 +          <button className="btn btn-quiet btn-block" type="button" onClick={()=>setLookup(null)}>Cancel</button>
