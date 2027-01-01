@@ -1,0 +1,29 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -721,7 +721,7 @@
+     ],
+     [
+       "tapAway",
+-      "Tap outside a dragged selection to clear it"
++      "Tap outside a group to clear the selection"
+     ],
+     [
+       "useClues",
+@@ -1192,7 +1192,7 @@
+   }
+ 
+   function tapGroup(i: number) {
+-    if (options.tapAway && !additiveTaps.current && !sumRef.current.includes(i)) {
++    if (options.tapAway && sumRef.current.length > 1 && !sumRef.current.includes(i)) {
+       dismissGroup(i);
+       return;
+     }
+@@ -1592,7 +1592,7 @@
+     return (
+       <p className="sum-hint">
+         {summing
+-          ? "Tap cells to add or remove them, or drag across a group."
++          ? "Tap two cells or drag to select a group."
+           : "Drag across cells or tap Select for sums and Auto Notes."}
+       </p>
+     );
