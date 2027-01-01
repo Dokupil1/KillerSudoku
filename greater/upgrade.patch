@@ -252,7 +252,30 @@
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">
              {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
-@@ -888,6 +958,7 @@
+@@ -744,6 +814,22 @@
+       {settings && (
+         <Modal title="Settings" onClose={() => setSettings(false)}>
+           <div className="preferences">
++          <section className="cw-help" aria-label="Cagework information">
++            <details><summary>Privacy Policy</summary>
++              <p>Effective January 1, 2027. Cagework works offline. Progress, notes, times, records and preferences stay on your device. We do not collect gameplay data, track you, sell data or use ads or analytics.</p>
++              <p>Delete the app and its data to remove local saves. Offloading keeps them. Apple manages device backups and optional diagnostics. Opening our website shares network information with the host. GitHub support posts are public and stay visible until removed. Contact the repository owner to request removal.</p>
++              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/privacy.html" target="_blank" rel="noopener noreferrer">Full privacy policy ↗</a>
++            </details>
++            <details><summary>Support</summary>
++              <p>For help, include the game number, iPhone model and iOS version. GitHub reports are public. Leave out personal details.</p>
++              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Help and contact ↗</a>
++            </details>
++            <details><summary>About Cagework</summary>
++              <p>Cagework for Sudoku · Version 2.0</p>
++              <p>50,000 Classic puzzles and 50,000 Greater Than puzzles. To play with a friend, share the game number shown beside the level and choose Play a specific game number below the levels.</p>
++            </details>
++          </section>
++
+           <p className="side-label">Surface</p>
+           <div className="seg" role="group" aria-label="Theme">
+             <button
+@@ -888,6 +974,7 @@
  } as const;
  
  function Home({
@@ -260,7 +283,7 @@
    ready,
    today,
    dailyDone,
-@@ -900,6 +971,7 @@
+@@ -900,6 +987,7 @@
    onRecord,
    onSettings,
  }: {
@@ -268,7 +291,7 @@
    ready: boolean;
    today: string;
    dailyDone: boolean;
-@@ -945,7 +1017,13 @@
+@@ -945,7 +1033,13 @@
        <header>
          <p className="kicker">Killer sudoku</p>
          <h1 className="display">Cagework</h1>
@@ -283,7 +306,7 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -956,23 +1034,25 @@
+@@ -956,23 +1050,25 @@
            </span>
          </button>
        )}
@@ -312,7 +335,7 @@
        </section>
        <nav className="foot-links">
          <button type="button" className="linkish" onClick={onHow}>
-@@ -1003,6 +1083,7 @@
+@@ -1003,6 +1099,7 @@
        <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
        <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
        <div className="prose">
@@ -320,7 +343,7 @@
          <section>
            <h2>Rows, columns, boxes</h2>
            <p>Each one holds the digits 1 through 9 exactly once.</p>
-@@ -1045,8 +1126,8 @@
+@@ -1045,8 +1142,8 @@
  
  function Record({ save, onBack }: { save: Save; onBack: () => void }) {
    const rows: { id: string; label: string }[] = [
@@ -331,7 +354,7 @@
    ];
    return (
      <main className="sheet">
-@@ -1146,6 +1227,7 @@
+@@ -1146,6 +1243,7 @@
  }
  
  function PlayView({
@@ -339,7 +362,7 @@
    play,
    bad,
    options,
-@@ -1166,6 +1248,7 @@
+@@ -1166,6 +1264,7 @@
    onCheck,
    onPause,
  }: {
@@ -347,7 +370,7 @@
    play: Play;
    bad: number[];
    options: Save["options"];
-@@ -1424,8 +1507,10 @@
+@@ -1424,8 +1523,10 @@
          ) : (
            <>
              <h1 style={{minWidth:0, lineHeight:1.15}}>
@@ -359,7 +382,7 @@
              </h1>
              <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
                {formatClock(play.elapsed)}
-@@ -1477,7 +1562,7 @@
+@@ -1477,7 +1578,7 @@
                  else if (!inSum && peer) cls.push("is-peer");
                  const note = play.notes[i] ?? 0;
                  const label = `Row ${rowOf(i) + 1} column ${colOf(i) + 1}${value ? `, ${value}` : ", empty"}${
@@ -368,7 +391,7 @@
                  }`;
                  return (
                    <button
-@@ -1528,7 +1613,11 @@
+@@ -1528,7 +1629,11 @@
                <path d="M3 0V9M6 0V9M0 3H9M0 6H9" />
              </svg>
              <div className="sums" aria-hidden>
@@ -380,7 +403,7 @@
                  const head = cageHead(cage);
                  const tone = cageTone(cage, play.values, bad);
                  return (
-@@ -1729,7 +1818,7 @@
+@@ -1729,7 +1834,7 @@
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
          <small>
@@ -389,7 +412,7 @@
            {picked.empty} empty
            {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
          </small>
-@@ -1758,15 +1847,16 @@
+@@ -1758,15 +1863,16 @@
    const index = cageIndexAt(play.puzzle.cages, selected);
    const cage = play.puzzle.cages[index];
    if (!cage) return null;
@@ -409,7 +432,7 @@
          </p>
          <button
            type="button"
-@@ -1775,6 +1865,13 @@
+@@ -1775,6 +1881,13 @@
          >
            Auto Notes
          </button>
@@ -423,7 +446,7 @@
        </div>}
        {available.size === 0 && (
          <p className="quiet">No set still fits what is placed.</p>
-@@ -1793,7 +1890,7 @@
+@@ -1793,7 +1906,7 @@
                aria-pressed={struck.has(key)}
                onClick={() => onToggle(key)}
              >
@@ -434,7 +457,7 @@
          })}
 --- a/src/styles.css
 +++ b/src/styles.css
-@@ -1143,3 +1143,17 @@
+@@ -1143,3 +1143,23 @@
    .play-grid:has(.sum-readout) .side:has(.sets) {align-self:stretch;overflow-y:auto}
    .side .sum-readout ~ .sets {max-height:none;overflow:visible}
  }
@@ -452,3 +475,9 @@
 +.jump small {font-size:clamp(11px,3.1vw,14px);font-weight:500;text-decoration:underline;text-underline-offset:2px}
 +.number-field {width:100%;padding:12px;font-size:20px;border:1px solid #8994a6;border-radius:10px;background:transparent;color:inherit}
 +.modal-back:has(.number-field){align-items:start;padding-top:max(6vh,env(safe-area-inset-top));overflow:auto}
++
++.cw-help {text-align:left;color:inherit;font-size:16px;line-height:1.45}
++.cw-help details {border-bottom:1px solid #8792aa66}
++.cw-help summary,.cw-help a {display:list-item;cursor:pointer;padding:12px 2px;min-height:46px;font-weight:600}
++.cw-help a {display:block;text-decoration:underline;color:inherit}
++.cw-help p {margin:6px 0;user-select:text}
