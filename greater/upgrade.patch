@@ -270,19 +270,20 @@
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">
              {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
-@@ -744,6 +826,43 @@
+@@ -744,6 +826,44 @@
        {settings && (
          <Modal title="Settings" onClose={() => setSettings(false)}>
            <div className="preferences">
 +          <section className="cw-help" aria-label="Cagework information">
 +            <details><summary>Privacy Policy</summary>
 +              <p>Effective January 1, 2027. Cagework works offline. Progress, notes, times, records and preferences stay on your device. We do not collect gameplay data, track you, sell data or use ads or analytics.</p>
-+              <p>Delete the app and its data to remove local saves. Offloading keeps them. Apple manages device backups and optional diagnostics. Apple processes voluntary tips. Cagework verifies purchases on your device and does not receive your payment details. Opening our website shares network information with the host. GitHub support posts are public and stay visible until removed. Contact the repository owner to request removal.</p>
++              <p>Delete the app and its data to remove local saves. Offloading keeps them. Apple manages device backups and optional diagnostics. Apple processes voluntary tips. Cagework verifies purchases on your device and does not receive your payment details. Opening our website shares network information with the host. When you email support, we use your address and message to respond and investigate the issue. You can ask us to delete your correspondence by emailing cageworks2@gmail.com.</p>
 +              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/privacy.html" target="_blank" rel="noopener noreferrer">Full privacy policy ↗</a>
 +            </details>
 +            <details><summary>Support</summary>
-+              <p>For help, include the game number, iPhone model and iOS version. GitHub reports are public. Leave out personal details.</p>
-+              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Help and contact ↗</a>
++              <p>For help, include the game number, iPhone model and iOS version. Leave out personal details.</p>
++              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Help with Cagework ↗</a>
++              <a href="mailto:cageworks2@gmail.com">cageworks2@gmail.com</a>
 +            </details>
 +            <details><summary>About Cagework</summary>
 +              <p><strong>Cagework for Sudoku · Version 2.0</strong></p>
@@ -303,7 +304,7 @@
 +              <p><strong>Tell me what you think</strong></p>
 +              <p>Have an idea for a feature? Found a bug? Think a Level 7 puzzle belongs in Level 10? I’d love to hear from you.</p>
 +              <p>If you’re writing about a particular puzzle, please include its game number.</p>
-+              <a href="https://cagework-sudoku.rocky-book-9823.chatgpt.site/" target="_blank" rel="noopener noreferrer">Contact support ↗</a>
++              <a href="mailto:cageworks2@gmail.com">Email Michael</a>
 +              <p><strong>Buy Michael a Coffee ☕</strong></p>
 +              <p>Cagework is a hobby and will always be free. If you’ve enjoyed playing and would like to support its continued development, you’re welcome to leave a tip.</p>
 +              <OpenTipJar />
@@ -314,7 +315,7 @@
            <p className="side-label">Surface</p>
            <div className="seg" role="group" aria-label="Theme">
              <button
-@@ -888,6 +1007,7 @@
+@@ -888,6 +1008,7 @@
  } as const;
  
  function Home({
@@ -322,7 +323,7 @@
    ready,
    today,
    dailyDone,
-@@ -900,6 +1020,7 @@
+@@ -900,6 +1021,7 @@
    onRecord,
    onSettings,
  }: {
@@ -330,7 +331,7 @@
    ready: boolean;
    today: string;
    dailyDone: boolean;
-@@ -945,7 +1066,13 @@
+@@ -945,7 +1067,13 @@
        <header>
          <p className="kicker">Killer sudoku</p>
          <h1 className="display">Cagework</h1>
@@ -345,7 +346,7 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -956,23 +1083,25 @@
+@@ -956,23 +1084,25 @@
            </span>
          </button>
        )}
@@ -374,7 +375,7 @@
        </section>
        <nav className="foot-links">
          <button type="button" className="linkish" onClick={onHow}>
-@@ -1003,6 +1132,7 @@
+@@ -1003,6 +1133,7 @@
        <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
        <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
        <div className="prose">
@@ -382,7 +383,7 @@
          <section>
            <h2>Rows, columns, boxes</h2>
            <p>Each one holds the digits 1 through 9 exactly once.</p>
-@@ -1045,8 +1175,8 @@
+@@ -1045,8 +1176,8 @@
  
  function Record({ save, onBack }: { save: Save; onBack: () => void }) {
    const rows: { id: string; label: string }[] = [
@@ -393,7 +394,7 @@
    ];
    return (
      <main className="sheet">
-@@ -1146,6 +1276,7 @@
+@@ -1146,6 +1277,7 @@
  }
  
  function PlayView({
@@ -401,7 +402,7 @@
    play,
    bad,
    options,
-@@ -1166,6 +1297,7 @@
+@@ -1166,6 +1298,7 @@
    onCheck,
    onPause,
  }: {
@@ -409,7 +410,7 @@
    play: Play;
    bad: number[];
    options: Save["options"];
-@@ -1424,8 +1556,10 @@
+@@ -1424,8 +1557,10 @@
          ) : (
            <>
              <h1 style={{minWidth:0, lineHeight:1.15}}>
@@ -421,7 +422,7 @@
              </h1>
              <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
                {formatClock(play.elapsed)}
-@@ -1477,7 +1611,7 @@
+@@ -1477,7 +1612,7 @@
                  else if (!inSum && peer) cls.push("is-peer");
                  const note = play.notes[i] ?? 0;
                  const label = `Row ${rowOf(i) + 1} column ${colOf(i) + 1}${value ? `, ${value}` : ", empty"}${
@@ -430,7 +431,7 @@
                  }`;
                  return (
                    <button
-@@ -1528,7 +1662,11 @@
+@@ -1528,7 +1663,11 @@
                <path d="M3 0V9M6 0V9M0 3H9M0 6H9" />
              </svg>
              <div className="sums" aria-hidden>
@@ -442,7 +443,7 @@
                  const head = cageHead(cage);
                  const tone = cageTone(cage, play.values, bad);
                  return (
-@@ -1729,7 +1867,7 @@
+@@ -1729,7 +1868,7 @@
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
          <small>
@@ -451,7 +452,7 @@
            {picked.empty} empty
            {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
          </small>
-@@ -1758,15 +1896,16 @@
+@@ -1758,15 +1897,16 @@
    const index = cageIndexAt(play.puzzle.cages, selected);
    const cage = play.puzzle.cages[index];
    if (!cage) return null;
@@ -471,7 +472,7 @@
          </p>
          <button
            type="button"
-@@ -1775,6 +1914,13 @@
+@@ -1775,6 +1915,13 @@
          >
            Auto Notes
          </button>
@@ -485,7 +486,7 @@
        </div>}
        {available.size === 0 && (
          <p className="quiet">No set still fits what is placed.</p>
-@@ -1793,7 +1939,7 @@
+@@ -1793,7 +1940,7 @@
                aria-pressed={struck.has(key)}
                onClick={() => onToggle(key)}
              >
