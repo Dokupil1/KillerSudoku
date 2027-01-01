@@ -1,0 +1,237 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -50,6 +50,7 @@
+   loadSave,
+   prettyDate,
+   recordWin,
++  rememberGame,
+   todayKey,
+   writeSave,
+   defaultOptions,
+@@ -173,9 +174,6 @@
+   useEffect(() => {
+     const loaded = loadSave();
+     setSave(loaded);
+-    if (loaded.game && !loaded.game.won) {
+-      setPlay(fromSaved(loaded.game));
+-    }
+     setReady(true);
+   }, []);
+ 
+@@ -198,7 +196,7 @@
+   useEffect(() => {
+     if (!ready || !play) return;
+     setSave((prev) => {
+-      const next = { ...prev, game: toSaved(play) };
++      const next = rememberGame(prev, toSaved(play));
+       writeSave(next);
+       return next;
+     });
+@@ -208,7 +206,7 @@
+     if (!ready) return;
+     const persist = () => {
+       const current = playRef.current;
+-      writeSave({ ...saveRef.current, game: current ? toSaved(current) : saveRef.current.game });
++      writeSave(current ? rememberGame(saveRef.current, toSaved(current)) : saveRef.current);
+     };
+     const id = window.setInterval(persist, 5000);
+     const onHide = () => {
+@@ -247,7 +245,7 @@
+     if (!play || !play.won || credited.current) return;
+     credited.current = true;
+     setSave((prev) => {
+-      const next = { ...recordWin(prev, toSaved(play)), game: toSaved(play) };
++      const next = rememberGame(recordWin(prev, toSaved(play)), toSaved(play));
+       writeSave(next);
+       return next;
+     });
+@@ -294,7 +292,21 @@
+     [play],
+   );
+ 
++  function leavePuzzle() {
++    const current = playRef.current;
++    if (current) {
++      const next = rememberGame(saveRef.current, toSaved(current));
++      writeSave(next);
++      saveRef.current = next;
++      setSave(next);
++    }
++    groupRef.current = [];
++    setPlay(null);
++    setScreen("home");
++  }
++
+   function openPlay(next: Play) {
++    groupRef.current = [];
+     credited.current = next.won;
+     setPlay(next);
+     setScreen("play");
+@@ -511,7 +523,13 @@
+ 
+   const today = todayKey();
+   const dailyDone = save.stats.dailies.includes(today);
+-  const resume = save.game && !save.game.won ? save.game : null;
++  const daily = save.games.daily?.daily === today ? save.games.daily : null;
++  const last = save.lastPlayed === "daily" ? daily : save.lastPlayed && save.games[save.lastPlayed];
++  const resume = last ?? Object.values(save.games).find(g => g && !g.daily) ?? daily;
++  function playLevel(diff: Difficulty) {
++    const saved = save.games[diff];
++    openPlay(saved ? fromSaved(saved) : deal(diff, null));
++  }
+ 
+   return (
+     <div
+@@ -527,8 +545,9 @@
+           today={today}
+           dailyDone={dailyDone}
+           resume={resume}
+-          onDaily={() => openPlay(deal("keen", today))}
+-          onDiff={(diff) => openPlay(deal(diff, null))}
++          games={save.games}
++          onDaily={() => openPlay(daily ? fromSaved(daily) : deal("keen", today))}
++          onDiff={playLevel}
+           onResume={() => resume && openPlay(fromSaved(resume))}
+           onHow={() => setScreen("how")}
+           onRecord={() => setScreen("record")}
+@@ -543,7 +562,7 @@
+           bad={bad}
+           options={save.options}
+           peers={save.peers}
+-          onBack={() => setScreen("home")}
++          onBack={leavePuzzle}
+           onSelect={(i) => patch((p) => ({ ...p, selected: i }))}
+           onDigit={(d, cells) => enterDigit(d, cells)}
+           onFillNotes={fillNotes}
+@@ -611,9 +630,9 @@
+           <button
+             type="button"
+             className="btn btn-primary btn-block"
+-            onClick={() => openPlay(deal(play.puzzle.difficulty, null))}
++            onClick={() => playLevel(play.puzzle.difficulty)}
+           >
+-            Another cage
++            {save.games[play.puzzle.difficulty] && play.daily ? "Continue level" : "Another cage"}
+           </button>
+           <button type="button" className="btn btn-quiet btn-block" onClick={() => setScreen("home")}>
+             Desk
+@@ -771,6 +790,7 @@
+   today,
+   dailyDone,
+   resume,
++  games,
+   onDaily,
+   onDiff,
+   onResume,
+@@ -782,6 +802,7 @@
+   today: string;
+   dailyDone: boolean;
+   resume: SavedGame | null;
++  games: Save["games"];
+   onDaily: () => void;
+   onDiff: (d: Difficulty) => void;
+   onResume: () => void;
+@@ -822,7 +843,7 @@
+       <header>
+         <p className="kicker">Killer sudoku</p>
+         <h1 className="display">Cagework</h1>
+-        <p className="lede">Start with Level 1 for a guided game.</p>
++        <p className="lede">{resume ? "Choose a level to pick up where you left off." : "Start with Level 1 for a guided game."}</p>
+       </header>
+       {ready && resume && (
+         <button type="button" className="card" onClick={onResume}>
+@@ -833,8 +854,8 @@
+           </span>
+         </button>
+       )}
+-      <button type="button" className="btn btn-primary btn-block" onClick={onDaily}>
+-        {dailyDone ? "Replay today's cage" : "Play today's cage"}
++      <button type="button" className="btn btn-primary btn-block" disabled={!ready} onClick={onDaily}>
++        {games.daily?.daily === today ? "Continue today’s cage" : dailyDone ? "Replay today's cage" : "Play today's cage"}
+       </button>
+       <p className="quiet daily-meta">
+         {prettyDate(today)}
+@@ -843,10 +864,10 @@
+       <section className="stack" aria-label="Difficulties">
+         <p className="kicker">Choose a level</p>
+         {DIFFICULTIES.map((diff) => (
+-          <button key={diff} type="button" className="row-btn" onClick={() => onDiff(diff)}>
++          <button key={diff} type="button" className="row-btn" disabled={!ready} onClick={() => onDiff(diff)}>
+             <span>
+               <b>{DIFFICULTY_COPY[diff].label}</b>
+-              {diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
++              {games[diff] ? `Continue · ${formatClock(games[diff]!.elapsed)} · ${games[diff]!.values.filter(Boolean).length}/81` : diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
+             </span>
+           </button>
+         ))}
+--- a/src/lib/killer/save.ts
++++ b/src/lib/killer/save.ts
+@@ -57,7 +57,8 @@
+   peers: boolean;
+   monochrome: boolean;
+   stats: Stats;
+-  game: SavedGame | null;
++  games: Partial<Record<Track, SavedGame>>;
++  lastPlayed: Track | null;
+ };
+ 
+ const KEY = "cagework.v1";
+@@ -85,7 +86,8 @@
+     peers: true,
+     monochrome: false,
+     stats: blankStats(),
+-    game: null,
++    games: {},
++    lastPlayed: null,
+   };
+ }
+ 
+@@ -93,9 +95,15 @@
+   try {
+     const raw = localStorage.getItem(KEY);
+     if (!raw) return emptySave();
+-    const parsed = JSON.parse(raw) as Partial<Save>;
++    const { game: legacy, ...parsed } = JSON.parse(raw) as Partial<Save> & { game?: SavedGame };
+     if (!parsed || parsed.version !== 1) return emptySave();
+     const base = emptySave();
++    const games: Save["games"] = {};
++    for (const key of TRACKS) {
++      const game = parsed.games?.[key];
++      if (validGame(game) && !game.won && slot(game) === key) games[key] = game;
++    }
++    if (validGame(legacy) && !legacy.won && !games[slot(legacy)]) games[slot(legacy)] = legacy;
+     return {
+       ...base,
+       ...parsed,
+@@ -107,16 +115,30 @@
+         solvedBy: { ...base.stats.solvedBy, ...parsed.stats?.solvedBy },
+         dailies: parsed.stats?.dailies ?? [],
+       },
+-      game: validGame(parsed.game) ? parsed.game : null,
++      games,
++      lastPlayed: parsed.lastPlayed && games[parsed.lastPlayed] ? parsed.lastPlayed : null,
+     };
+   } catch {
+     return emptySave();
+   }
+ }
+ 
++function slot(game: SavedGame): Track {
++  return game.daily ? "daily" : game.puzzle.difficulty;
++}
++
++export function rememberGame(save: Save, game: SavedGame): Save {
++  const key = slot(game);
++  const games = { ...save.games };
++  if (game.won) delete games[key];
++  else games[key] = game;
++  return { ...save, games, lastPlayed: game.won ? null : key };
++}
++
+ function validGame(game: SavedGame | null | undefined): game is SavedGame {
+   return (
+     !!game &&
++    DIFFICULTIES.includes(game.puzzle?.difficulty) &&
+     Array.isArray(game.values) &&
+     game.values.length === 81 &&
+     !!game.puzzle?.solution &&
