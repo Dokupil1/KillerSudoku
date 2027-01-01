@@ -19,14 +19,31 @@
    type Save,
    type SavedGame,
  } from "@/lib/killer/save";
-@@ -152,7 +155,78 @@
+@@ -152,7 +155,101 @@
    return sum === cage.sum && uniq.size === cage.cells.length ? "ok" : "";
  }
  
++const levelNames: Record<Difficulty, string> = {
++  gentle: "Easy Peasy",
++  level2: "Piece of Cake",
++  level3: "Smooth Sailing",
++  keen: "Getting Warmer",
++  level5: "Think Twice",
++  level6: "Tricky Business",
++  brutal: "Buyer’s Remorse",
++  level8: "Cruel and Unusual",
++  level9: "Diabolical",
++  diabolical: "Death Wish",
++};
++
++function levelLabel(diff: Difficulty) {
++  return DIFFICULTY_COPY[diff].label + " · " + levelNames[diff];
++}
++
 +type Tour = "welcome" | "advanced";
 +const guides = {
 +  welcome: [
-+    ["Welcome to Cagework", "1  2  3  4  5  6  7  8  9", "Fill each row, column and thick-bordered 3×3 box with the digits 1 through 9, using each digit once. Level 1 gives you the most starting digits."],
++    ["Welcome to Cagework", "1  2  3  4  5  6  7  8  9", "Use each digit once in every row, column and thick-bordered 3×3 box. Easy Peasy (Level 1) gives you the most starting digits."],
 +    ["Read the dashed cages", "4 = 1 + 3", "The small corner number is the total for the cells inside a dashed outline. Digits can’t repeat in a cage. A two-cell cage totaling 4 needs 1 and 3. If one cell’s row already has a 1, put 3 in that cell."],
 +    ["Try a pencil mark", "Notes  ·  Auto Notes", "Tap a cell and a digit to enter an answer. Unsure? Turn on Notes to pencil in possibilities, or tap Auto Notes to fill them. Turn Notes off to enter an answer. Tap Check when you want to spot mistakes."],
 +    ["Explore a group", "Select  ·  Sum", "Drag across cells to see their sum. Whole cages count by their clues. For part of a cage, only selected answers count. With several cells selected, digit taps only change notes. Tap outside the group to return to one cell."]
@@ -73,6 +90,12 @@
 +      <section key={step} aria-live="polite" style={{flex:1, overflowY:"auto", paddingTop:"5vh"}}>
 +        <h1 className="display small">{title}</h1>
 +        <div style={{border:"2px dashed currentColor", borderRadius:16, textAlign:"center", fontSize:"clamp(18px,5.5vw,26px)", padding:"22px 4px", margin:"24px 0", whiteSpace:"pre-wrap"}}>{example}</div>
++        {kind === "welcome" && step === 0 && (
++          <div style={{marginBottom:24,fontSize:18,lineHeight:1.5}}>
++            <strong>Play your way.</strong>
++            <p>All the playing aids are optional. Open Settings from the home screen or pause menu to change pencil mark rules, highlights, mistake alerts and more.</p>
++          </div>
++        )}
 +        <p style={{fontSize:18,lineHeight:1.5}}>{body}</p>
 +      </section>
 +      <div style={{display:"flex",gap:12,flexShrink:0}}>
@@ -98,7 +121,7 @@
    const [save, setSave] = useState<Save>(emptySave);
    const [ready, setReady] = useState(false);
    const [screen, setScreen] = useState<Screen>("home");
-@@ -161,6 +235,7 @@
+@@ -161,6 +258,7 @@
    const credited = useRef(false);
    const saveRef = useRef(save);
    const playRef = useRef(play);
@@ -106,7 +129,7 @@
    const groupRef = useRef<number[]>([]);
    const screenRef = useRef(screen);
    saveRef.current = save;
-@@ -169,19 +244,22 @@
+@@ -169,19 +267,22 @@
  
    useEffect(() => {
      const loaded = loadSave();
@@ -134,7 +157,7 @@
  
    useEffect(() => {
      if (!play || cagesConnected(play.puzzle.cages)) return;
-@@ -191,7 +269,7 @@
+@@ -191,7 +292,7 @@
    useEffect(() => {
      if (!ready || !play) return;
      setSave((prev) => {
@@ -143,7 +166,7 @@
        writeSave(next);
        return next;
      });
-@@ -201,7 +279,7 @@
+@@ -201,7 +302,7 @@
      if (!ready) return;
      const persist = () => {
        const current = playRef.current;
@@ -152,7 +175,7 @@
      };
      const id = window.setInterval(persist, 5000);
      const onHide = () => {
-@@ -240,7 +318,7 @@
+@@ -240,7 +341,7 @@
      if (!play || !play.won || credited.current) return;
      credited.current = true;
      setSave((prev) => {
@@ -161,7 +184,7 @@
        writeSave(next);
        return next;
      });
-@@ -251,7 +329,7 @@
+@@ -251,7 +352,7 @@
      const onKey = (e: KeyboardEvent) => {
        if (screenRef.current !== "play") return;
        const current = playRef.current;
@@ -170,7 +193,7 @@
        const target = e.target as HTMLElement | null;
        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
        if (e.key >= "1" && e.key <= "9") {
-@@ -280,14 +358,33 @@
+@@ -280,14 +381,33 @@
      };
      window.addEventListener("keydown", onKey);
      return () => window.removeEventListener("keydown", onKey);
@@ -205,7 +228,7 @@
      credited.current = next.won;
      setPlay(next);
      setScreen("play");
-@@ -303,13 +400,29 @@
+@@ -303,13 +423,29 @@
      if (!prev || prev.won || prev.paused) return;
      unlockAudio();
      const marked = group ?? groupRef.current;
@@ -241,7 +264,7 @@
        playNote();
        patch(() => ({
          ...withHistory(prev),
-@@ -338,7 +451,7 @@
+@@ -338,7 +474,7 @@
      const seen = new Set(PEERS[i]);
      const cage = prev.puzzle.cages.find((c) => c.cells.includes(i));
      cage?.cells.forEach((cell) => seen.add(cell));
@@ -250,7 +273,7 @@
      const won = values.every((v, idx) => v === prev.puzzle.solution[idx]);
      playPlace();
      patch(() => ({
-@@ -370,17 +483,30 @@
+@@ -370,17 +506,30 @@
      });
    }
  
@@ -288,7 +311,7 @@
      playErase();
      patch(() => ({ ...withHistory(prev), values, notes, checked, hint: null, won: false, running: true, started: true }));
    }
-@@ -435,6 +561,7 @@
+@@ -435,6 +584,7 @@
    }
  
    function toggleNotes() {
@@ -296,7 +319,7 @@
      patch((p) => ({ ...p, noteMode: !p.noteMode }));
    }
  
-@@ -448,6 +575,7 @@
+@@ -448,6 +598,7 @@
    }
  
    function placeHint() {
@@ -304,7 +327,7 @@
      const prev = playRef.current;
      if (!prev?.hint || prev.hint.type !== "place") return;
      playRef.current = { ...prev, selected: prev.hint.cell, noteMode: false };
-@@ -473,8 +601,15 @@
+@@ -473,8 +624,15 @@
  
    const today = todayKey();
    const dailyDone = save.stats.dailies.includes(today);
@@ -321,7 +344,7 @@
    return (
      <div
        className="desk"
-@@ -489,22 +624,24 @@
+@@ -489,22 +647,24 @@
            today={today}
            dailyDone={dailyDone}
            resume={resume}
@@ -350,7 +373,7 @@
            onSelect={(i) => patch((p) => ({ ...p, selected: i }))}
            onDigit={(d, cells) => enterDigit(d, cells)}
            onFillNotes={fillNotes}
-@@ -523,7 +660,21 @@
+@@ -523,10 +683,24 @@
            onPause={() => patch((p) => ({ ...p, paused: true }))}
          />
        )}
@@ -372,8 +395,21 @@
 +      {!settings && play?.paused && screen === "play" && (
          <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
            <p className="time">{formatClock(play.elapsed)}</p>
-           <p className="quiet">{play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}</p>
-@@ -558,9 +709,9 @@
+-          <p className="quiet">{play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}</p>
++          <p className="quiet">{play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}</p>
+           <button type="button" className="btn btn-primary btn-block" onClick={() => patch((p) => ({ ...p, paused: false }))}>
+             Resume
+           </button>
+@@ -549,7 +723,7 @@
+         <Modal title="Solved" onClose={() => setScreen("home")}>
+           <p className="time">{formatClock(play.elapsed)}</p>
+           <p className="quiet">
+-            {play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}
++            {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
+             {play.hints === 0 && play.checks === 0
+               ? " · clean"
+               : ` · ${play.hints} hint${play.hints === 1 ? "" : "s"}`}
+@@ -558,9 +732,9 @@
            <button
              type="button"
              className="btn btn-primary btn-block"
@@ -385,7 +421,7 @@
            </button>
            <button type="button" className="btn btn-quiet btn-block" onClick={() => setScreen("home")}>
              Desk
-@@ -569,6 +720,7 @@
+@@ -569,6 +743,7 @@
        )}
        {settings && (
          <Modal title="Settings" onClose={() => setSettings(false)}>
@@ -393,7 +429,7 @@
            <p className="side-label">Surface</p>
            <div className="seg" role="group" aria-label="Theme">
              <button
-@@ -591,6 +743,14 @@
+@@ -591,6 +766,14 @@
            <button
              type="button"
              className="btn btn-quiet btn-block"
@@ -408,7 +444,7 @@
              aria-pressed={save.sound}
              onClick={() => setSave((s) => ({ ...s, sound: !s.sound }))}
            >
-@@ -605,6 +765,25 @@
+@@ -605,6 +788,25 @@
            >
              {save.peers ? "House highlight on" : "House highlight off"}
            </button>
@@ -434,7 +470,7 @@
            <button type="button" className="btn btn-primary btn-block" onClick={() => setSettings(false)}>
              Done
            </button>
-@@ -614,11 +793,83 @@
+@@ -614,11 +816,83 @@
    );
  }
  
@@ -518,7 +554,7 @@
    onDaily,
    onDiff,
    onResume,
-@@ -630,6 +881,7 @@
+@@ -630,6 +904,7 @@
    today: string;
    dailyDone: boolean;
    resume: SavedGame | null;
@@ -526,7 +562,7 @@
    onDaily: () => void;
    onDiff: (d: Difficulty) => void;
    onResume: () => void;
-@@ -670,7 +922,7 @@
+@@ -670,19 +945,19 @@
        <header>
          <p className="kicker">Killer sudoku</p>
          <h1 className="display">Cagework</h1>
@@ -535,7 +571,11 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -681,8 +933,8 @@
+           <strong>Continue</strong>
+           <span>
+-            {resume.daily ? "Today's cage" : DIFFICULTY_COPY[resume.puzzle.difficulty].label} · {formatClock(resume.elapsed)} ·{" "}
++            {resume.daily ? "Today's cage" : levelLabel(resume.puzzle.difficulty)} · {formatClock(resume.elapsed)} ·{" "}
+             {resume.values.filter(Boolean).length}/81
            </span>
          </button>
        )}
@@ -546,20 +586,21 @@
        </button>
        <p className="quiet daily-meta">
          {prettyDate(today)}
-@@ -691,10 +943,10 @@
+@@ -691,10 +966,10 @@
        <section className="stack" aria-label="Difficulties">
          <p className="kicker">Choose a level</p>
          {DIFFICULTIES.map((diff) => (
 -          <button key={diff} type="button" className="row-btn" onClick={() => onDiff(diff)}>
 +          <button key={diff} type="button" className="row-btn" disabled={!ready} onClick={() => onDiff(diff)}>
              <span>
-               <b>{DIFFICULTY_COPY[diff].label}</b>
+-              <b>{DIFFICULTY_COPY[diff].label}</b>
 -              {diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
++              <b>{levelLabel(diff)}</b>
 +              {games[diff] ? `Continue · ${formatClock(games[diff]!.elapsed)} · ${games[diff]!.values.filter(Boolean).length}/81` : diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
              </span>
            </button>
          ))}
-@@ -715,7 +967,7 @@
+@@ -715,7 +990,7 @@
    );
  }
  
@@ -568,7 +609,7 @@
    return (
      <main className="sheet">
        <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
-@@ -725,6 +977,8 @@
+@@ -725,6 +1000,8 @@
          <p className="kicker">Rules</p>
          <h1 className="display small">How a cage works</h1>
        </header>
@@ -577,7 +618,7 @@
        <div className="prose">
          <section>
            <h2>Rows, columns, boxes</h2>
-@@ -744,8 +998,7 @@
+@@ -744,8 +1021,7 @@
          <section>
            <h2>Adding cages</h2>
            <p>
@@ -587,7 +628,16 @@
          </section>
          <section>
            <h2>The 45 rule</h2>
-@@ -845,9 +1098,34 @@
+@@ -770,7 +1046,7 @@
+ function Record({ save, onBack }: { save: Save; onBack: () => void }) {
+   const rows: { id: string; label: string }[] = [
+     { id: "daily", label: "Daily" },
+-    ...DIFFICULTIES.map((d) => ({ id: d, label: DIFFICULTY_COPY[d].label })),
++    ...DIFFICULTIES.map((d) => ({ id: d, label: levelLabel(d) })),
+   ];
+   return (
+     <main className="sheet">
+@@ -845,9 +1121,34 @@
    return color.map((n) => CAGE_FILLS[n]);
  }
  
@@ -622,7 +672,7 @@
    peers,
    onBack,
    onSelect,
-@@ -867,14 +1145,15 @@
+@@ -867,14 +1168,15 @@
  }: {
    play: Play;
    bad: number[];
@@ -640,7 +690,7 @@
    onUndo: () => void;
    onRedo: () => void;
    onNotes: () => void;
-@@ -893,8 +1172,60 @@
+@@ -893,8 +1195,60 @@
    const fills = useMemo(() => cageFills(play.puzzle.cages), [play.puzzle]);
    const boardRef = useRef<HTMLDivElement>(null);
    const sumRef = useRef<number[]>([]);
@@ -701,7 +751,7 @@
    const gesture = useRef<{
      id: number;
      start: number;
-@@ -918,14 +1249,13 @@
+@@ -918,14 +1272,13 @@
    }, []);
    useEffect(() => {
      setSumming(false);
@@ -717,7 +767,7 @@
    const sumSet = useMemo(() => new Set(sumCells), [sumCells]);
    const summedIds = useMemo(() => {
      const ids: number[] = [];
-@@ -936,11 +1266,13 @@
+@@ -936,11 +1289,13 @@
      return ids;
    }, [sumCells, play.puzzle]);
    const summedCages = summedIds.map((id) => play.puzzle.cages[id]);
@@ -733,7 +783,7 @@
      setSumCells(next);
    }
  
-@@ -954,7 +1286,25 @@
+@@ -954,7 +1309,25 @@
      commitSum(cur.includes(i) ? cur.filter((n) => n !== i) : [...cur, i]);
    }
  
@@ -759,7 +809,7 @@
      commitSum([]);
    }
  
-@@ -996,6 +1346,7 @@
+@@ -996,6 +1369,7 @@
      if (cell === current.last) return;
      if (!current.moved) {
        if (Math.hypot(e.clientX-current.x,e.clientY-current.y)<6) return;
@@ -767,7 +817,7 @@
        current.mode = "select";
        setSumming(true);
        current.moved = true;
-@@ -1013,8 +1364,8 @@
+@@ -1013,8 +1387,8 @@
      onBoardPointerMove(e);
      gesture.current = null;
      if (current.mode === "select") {
@@ -778,7 +828,7 @@
        return;
      }
  
-@@ -1023,7 +1374,11 @@
+@@ -1023,7 +1397,11 @@
    }
  
    return (
@@ -791,7 +841,7 @@
        <header className="top">
          <button type="button" className="icon-btn" onClick={onBack} aria-label="Back to desk">
            <ArrowLeft size={20} />
-@@ -1032,7 +1387,7 @@
+@@ -1032,7 +1410,7 @@
            type="button"
            className={summing ? "sum-toggle is-on" : "sum-toggle"}
            aria-pressed={summing}
@@ -800,7 +850,7 @@
          >
            {summing ? "Done" : "Select"}
          </button>
-@@ -1041,12 +1396,12 @@
+@@ -1041,12 +1419,15 @@
              <h1 className="sum-live" aria-live="polite">
                {sumCells.length} selected
              </h1>
@@ -809,13 +859,17 @@
            </>
          ) : (
            <>
-             <h1>{title}</h1>
+-            <h1>{title}</h1>
 -            <span className="clock" aria-label="Elapsed time">
++            <h1 style={{minWidth:0, lineHeight:1.15}}>
++              {title}
++              {!play.daily && <span style={{display:"block",fontSize:"clamp(12px,3.4vw,15px)",fontWeight:500,whiteSpace:"normal",overflowWrap:"anywhere"}}>{levelNames[play.puzzle.difficulty]}</span>}
++            </h1>
 +            <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
                {formatClock(play.elapsed)}
              </span>
              <button type="button" className="icon-btn" onClick={onPause} aria-label="Pause">
-@@ -1077,12 +1432,12 @@
+@@ -1077,12 +1458,12 @@
                  const cage = cageIndexAt(play.puzzle.cages, i);
                  const head = cage >= 0 && cageHead(play.puzzle.cages[cage]) === i;
                  const selected = play.selected === i && (!sumCells.length || sumSet.has(i));
@@ -831,7 +885,7 @@
                  const cls = ["cell"];
                  if(play.puzzle.givens?.includes(i)) cls.push("given");
                  if (colOf(i) === 8) cls.push("edge-r");
-@@ -1109,7 +1464,7 @@
+@@ -1109,7 +1490,7 @@
                      aria-label={label}
                      onClick={(e) => {
                        if (e.detail !== 0) return;
@@ -840,7 +894,7 @@
                        clearSum();
                        onSelect(i);
                      }}
-@@ -1138,7 +1493,7 @@
+@@ -1138,7 +1519,7 @@
                    key={i}
                    d={d}
                    className={
@@ -849,7 +903,7 @@
                    }
                  />
                ))}
-@@ -1168,16 +1523,62 @@
+@@ -1168,16 +1549,62 @@
            </div>
          </div>
          <aside className="side" aria-live="polite">
@@ -915,7 +969,7 @@
            <section className="coach" aria-live="polite">
              <h2>{play.hint.title}</h2>
              <p>{play.hint.body}</p>
-@@ -1193,20 +1594,30 @@
+@@ -1193,20 +1620,30 @@
              </div>
            </section>
          )}
@@ -951,7 +1005,7 @@
              <Pencil size={16} aria-hidden />
              Notes
            </button>
-@@ -1218,7 +1629,10 @@
+@@ -1218,7 +1655,10 @@
              <Redo2 size={16} aria-hidden />
              Redo
            </button>
@@ -963,7 +1017,7 @@
              <Eraser size={16} aria-hidden />
              Erase
            </button>
-@@ -1231,6 +1645,7 @@
+@@ -1231,6 +1671,7 @@
              Check
            </button>
          </div>
@@ -971,7 +1025,7 @@
        </div>
      </main>
    );
-@@ -1266,13 +1681,11 @@
+@@ -1266,13 +1707,11 @@
  function SumReadout({
    picked,
    cages,
@@ -985,7 +1039,7 @@
    summing: boolean;
    onFill?: () => void;
  }) {
-@@ -1280,8 +1693,8 @@
+@@ -1280,8 +1719,8 @@
      return (
        <p className="sum-hint">
          {summing
@@ -996,7 +1050,7 @@
        </p>
      );
    }
-@@ -1289,7 +1702,11 @@
+@@ -1289,7 +1728,11 @@
      <div className="sum-readout">
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
@@ -1009,7 +1063,7 @@
        </div>
        <div className="sum-actions">
          <button type="button" disabled={!onFill} onClick={onFill}>Auto Notes</button>
-@@ -1302,8 +1719,9 @@
+@@ -1302,8 +1745,9 @@
    return `${cage.sum}:${cage.cells.join(".")}:${combo.join("-")}`;
  }
  
@@ -1021,7 +1075,7 @@
      return (
        <>
          <p className="side-label">Cage</p>
-@@ -1311,37 +1729,49 @@
+@@ -1311,37 +1755,49 @@
        </>
      );
    }
