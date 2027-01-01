@@ -6,12 +6,13 @@ app=Path("CageworkBeta")
 web=app/"web-source"
 lib=web/"src/lib/killer"
 def unpack(name):
+def unpack(name):
     return lzma.decompress(base64.b64decode(b"".join(p.read_bytes() for p in sorted(here.glob("gt.part*"))) if name=="bank" else (here/(name+".xz.b64")).read_bytes()))
 bank=unpack("bank")
 assert hashlib.sha256(bank).hexdigest()=="226f470dc1e95b35f56ab3b7d0cd8e9443f3a54af58b16aafe321977cce3ec02"
 assert list(map(len,json.loads(bank)))==[8334,8334,8333,8333,8333,8333]
 js=unpack("ui").replace(b'__gt__',bank).replace(b'__puzzles__',(lib/"puzzles.json").read_bytes())
-assert hashlib.sha256(js).hexdigest()=="fad529f06ce2c2d55e30f70152858fe21c72a2d2c063d123714081997ea48448"
+assert hashlib.sha256(js).hexdigest()=="5f1fa8cb764580ae776cb1a1adf3020a5a22300ee2a7021ae51053d6f1be2922"
 css=web/"src/styles.css"
 old=css.read_bytes()
 subprocess.run(["patch","-p1","-F","0","-i",str(here/"upgrade.patch")],cwd=web,check=True)

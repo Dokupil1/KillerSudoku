@@ -283,7 +283,7 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -956,20 +1034,22 @@
+@@ -956,23 +1034,25 @@
            </span>
          </button>
        )}
@@ -297,7 +297,6 @@
        </p>
 +      </>}
        <section className="stack" aria-label="Difficulties">
-+        <button className="btn btn-quiet btn-block" onClick={onNumber}>Play by number</button>
          <p className="kicker">Choose a level</p>
 -        {DIFFICULTIES.map((diff) => (
 +        {DIFFICULTIES.slice(greater?4:0).map((diff) => (
@@ -309,6 +308,10 @@
              </span>
            </button>
          ))}
++        <button className="btn btn-quiet btn-block" onClick={onNumber}>Play a specific game number</button>
+       </section>
+       <nav className="foot-links">
+         <button type="button" className="linkish" onClick={onHow}>
 @@ -1003,6 +1083,7 @@
        <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
        <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
