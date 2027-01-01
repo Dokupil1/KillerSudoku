@@ -1,0 +1,83 @@
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -155,6 +155,23 @@
+   return sum === cage.sum && uniq.size === cage.cells.length ? "ok" : "";
+ }
+ 
++const levelNames: Record<Difficulty, string> = {
++  gentle: "Easy Peasy",
++  level2: "Piece of Cake",
++  level3: "Smooth Sailing",
++  keen: "Getting Warmer",
++  level5: "Think Twice",
++  level6: "Tricky Business",
++  brutal: "Buyer’s Remorse",
++  level8: "Cruel and Unusual",
++  level9: "Diabolical",
++  diabolical: "Death Wish",
++};
++
++function levelLabel(diff: Difficulty) {
++  return DIFFICULTY_COPY[diff].label + " · " + levelNames[diff];
++}
++
+ type Tour = "welcome" | "advanced";
+ const guides = {
+   welcome: [
+@@ -677,7 +694,7 @@
+       {!settings && play?.paused && screen === "play" && (
+         <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
+           <p className="time">{formatClock(play.elapsed)}</p>
+-          <p className="quiet">{play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}</p>
++          <p className="quiet">{play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}</p>
+           <button type="button" className="btn btn-primary btn-block" onClick={() => patch((p) => ({ ...p, paused: false }))}>
+             Resume
+           </button>
+@@ -700,7 +717,7 @@
+         <Modal title="Solved" onClose={() => setScreen("home")}>
+           <p className="time">{formatClock(play.elapsed)}</p>
+           <p className="quiet">
+-            {play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}
++            {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
+             {play.hints === 0 && play.checks === 0
+               ? " · clean"
+               : ` · ${play.hints} hint${play.hints === 1 ? "" : "s"}`}
+@@ -928,7 +945,7 @@
+         <button type="button" className="card" onClick={onResume}>
+           <strong>Continue</strong>
+           <span>
+-            {resume.daily ? "Today's cage" : DIFFICULTY_COPY[resume.puzzle.difficulty].label} · {formatClock(resume.elapsed)} ·{" "}
++            {resume.daily ? "Today's cage" : levelLabel(resume.puzzle.difficulty)} · {formatClock(resume.elapsed)} ·{" "}
+             {resume.values.filter(Boolean).length}/81
+           </span>
+         </button>
+@@ -945,7 +962,7 @@
+         {DIFFICULTIES.map((diff) => (
+           <button key={diff} type="button" className="row-btn" disabled={!ready} onClick={() => onDiff(diff)}>
+             <span>
+-              <b>{DIFFICULTY_COPY[diff].label}</b>
++              <b>{levelLabel(diff)}</b>
+               {games[diff] ? `Continue · ${formatClock(games[diff]!.elapsed)} · ${games[diff]!.values.filter(Boolean).length}/81` : diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
+             </span>
+           </button>
+@@ -1023,7 +1040,7 @@
+ function Record({ save, onBack }: { save: Save; onBack: () => void }) {
+   const rows: { id: string; label: string }[] = [
+     { id: "daily", label: "Daily" },
+-    ...DIFFICULTIES.map((d) => ({ id: d, label: DIFFICULTY_COPY[d].label })),
++    ...DIFFICULTIES.map((d) => ({ id: d, label: levelLabel(d) })),
+   ];
+   return (
+     <main className="sheet">
+@@ -1400,7 +1417,10 @@
+           </>
+         ) : (
+           <>
+-            <h1>{title}</h1>
++            <h1 style={{minWidth:0, lineHeight:1.15}}>
++              {title}
++              {!play.daily && <span style={{display:"block",fontSize:"clamp(12px,3.4vw,15px)",fontWeight:500,whiteSpace:"normal",overflowWrap:"anywhere"}}>{levelNames[play.puzzle.difficulty]}</span>}
++            </h1>
+             <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
+               {formatClock(play.elapsed)}
+             </span>
