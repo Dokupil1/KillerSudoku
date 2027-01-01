@@ -1,0 +1,267 @@
+--- a/src/lib/killer/engine.ts
++++ b/src/lib/killer/engine.ts
+@@ -12,6 +12,7 @@
+ };
+ 
+ export type Puzzle = {
++  links?: {a:number,b:number,op:number,i:number,j:number}[];
+   givens?: number[];
+   id: string;
+   difficulty: Difficulty;
+@@ -1261,7 +1262,7 @@
+   const uncovered = new Set(selected);
+   let total = 0;
+   for (const cage of cages) {
+-    if (!cage.cells.every(i => selected.has(i))) continue;
++    if (!cage.sum || !cage.cells.every(i => selected.has(i))) continue;
+     total += cage.sum;
+     for (const i of cage.cells) uncovered.delete(i);
+   }
+--- a/src/lib/killer/save.ts
++++ b/src/lib/killer/save.ts
+@@ -61,7 +61,8 @@
+   lastPlayed: Track | null;
+ };
+ 
+-const KEY = "cagework.v1";
++export const greater = (()=>{try{return localStorage.getItem("cagework.mode")==="gt"}catch{return false}})();
++const KEY = greater ? "cagework.gt.v2" : "cagework.v1";
+ 
+ const TRACKS = [...DIFFICULTIES, "daily"] as const;
+ 
+--- a/src/components/cagework/app.tsx
++++ b/src/components/cagework/app.tsx
+@@ -1,3 +1,5 @@
++import {greater} from "@/lib/killer/save";
++import {greaterPuzzle,domains,allowed,advice,signs} from "@/lib/killer/greater";
+ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+ import {
+   ArrowLeft,
+@@ -128,7 +130,7 @@
+   const serial = daily ? ((dayNumber(daily) % 50000) + 50000) % 50000 : 0;
+   const level = daily ? (serial * 3) % 10 : DIFFICULTIES.indexOf(diff);
+   const index = daily ? Math.floor(serial / 10) : Math.floor(Math.random() * 5000);
+-  const puzzle = readPuzzle(level,index,DIFFICULTIES[level]);
++  const puzzle = greater ? greaterPuzzle(level,diff) : readPuzzle(level,index,DIFFICULTIES[level]);
+   if (daily) puzzle.id = `daily-${daily}`;
+   return fresh(puzzle, daily);
+ }
+@@ -203,13 +205,17 @@
+ const seenTours = new Set<Tour>();
+ function seenTour(kind: Tour) {
+   if (seenTours.has(kind)) return true;
+-  try { return localStorage.getItem("cagework.guide." + kind) === "seen"; }
++  try { return localStorage.getItem((greater?"cagework.gt.guide.":"cagework.guide.") + kind) === "seen"; }
+   catch { return false; }
+ }
+ 
+ function Guide({kind, finish, replay}: {kind: Tour; finish: () => void; replay: boolean}) {
+   const [step, setStep] = useState(0);
+-  const pages = guides[kind];
++  const pages = greater && kind==="welcome" ? [
++ ["Compare whole cages","12 < ? ≤ 15","Each dashed cage has a total. A blank corner means you work it out. Here the middle cage can total 13, 14 or 15. The wide end faces the larger total. A bar allows a tie."],
++ ["Read down the board","∧  ·  ∨  ·  =","A point facing up means the upper cage is smaller. A point facing down means it’s larger. An equals sign means matching totals. Digits may never repeat inside one cage."],
++ ["Start with limits","3 ≤ two cells ≤ 17","Two different digits range from 1 + 2 to 8 + 9. A two-cell cage above 16 has to be 8 and 9. Tap a cage to explore totals or use Auto Notes."]
++] : guides[kind];
+   const [title, example, body] = pages[step];
+   const last = step === pages.length - 1;
+   const action = replay ? "Done" : kind === "advanced" ? "Play" : "Choose a game";
+@@ -244,7 +250,7 @@
+   function finishGuide() {
+     if (!tour) return;
+     seenTours.add(tour);
+-    try { localStorage.setItem("cagework.guide." + tour, "seen"); } catch {}
++    try { localStorage.setItem((greater?"cagework.gt.guide.":"cagework.guide.") + tour, "seen"); } catch {}
+     setTour(null);
+     const next = waiting.current;
+     waiting.current = null;
+@@ -435,6 +441,7 @@
+         const cages = prev.puzzle.cages;
+         const cage = cages[cageIndexAt(cages, i)];
+         if (!cage) return false;
++        if (prev.puzzle.links) return !!(allowed(prev.puzzle,prev.values,i,guardNotes)&bit);
+         if (guardNotes) return !!(pencilMask(cage, prev.values, i) & bit);
+         // With house checks off, enforce only the cage total and distinct digits.
+         const required = [...cage.cells.map(j => prev.values[j]).filter(Boolean), digit];
+@@ -492,7 +499,7 @@
+   function fillNotes(cells: number[]) {
+     const prev = playRef.current;
+     if (!prev || prev.won || prev.paused || !cells.length) return;
+-    const notes = groupPencils(prev.puzzle.cages, prev.values, prev.notes, cells);
++    const notes = prev.puzzle.links ? prev.notes.map((v,i)=>cells.includes(i)&&!prev.values[i]?allowed(prev.puzzle,prev.values,i):v) : groupPencils(prev.puzzle.cages, prev.values, prev.notes, cells);
+     if (notes.every((mask,i) => mask === prev.notes[i])) return;
+     playNote();
+     patch(() => ({ ...withHistory(prev), notes, started: true, running: true, hint: null }));
+@@ -592,7 +599,7 @@
+     const prev = playRef.current;
+     if (!prev || prev.won) return;
+     unlockAudio();
+-    const hint = analyzeHint(prev.puzzle.cages, prev.values);
++    const hint = prev.puzzle.links ? advice(prev.puzzle,prev.values) : analyzeHint(prev.puzzle.cages, prev.values);
+     const cost = hint.type === "place" || hint.type === "study" ? 1 : 0;
+     patch(() => ({ ...prev, hint, hints: prev.hints + cost }));
+   }
+@@ -701,6 +708,7 @@
+         <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
+           <p className="time">{formatClock(play.elapsed)}</p>
+           <p className="quiet">{play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}</p>
++          {greater && <p className="quiet">Greater Than · Puzzle #{play.puzzle.id.split("-").pop()}</p>}
+           <button type="button" className="btn btn-primary btn-block" onClick={() => patch((p) => ({ ...p, paused: false }))}>
+             Resume
+           </button>
+@@ -721,6 +729,7 @@
+       )}
+       {play?.won && screen === "play" && (
+         <Modal title="Solved" onClose={() => setScreen("home")}>
++          {greater && <p className="quiet">Greater Than · Puzzle #{play.puzzle.id.split("-").pop()}</p>}
+           <p className="time">{formatClock(play.elapsed)}</p>
+           <p className="quiet">
+             {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
+@@ -945,7 +954,13 @@
+       <header>
+         <p className="kicker">Killer sudoku</p>
+         <h1 className="display">Cagework</h1>
+-        <p className="lede">{resume ? "Choose a level to pick up where you left off." : "Start with Level 1 for a guided game."}</p>
++        <div className="cw-tabs gt-switch" role="group" aria-label="Game mode">
++          {["Classic","Greater Than"].map((label,i)=><button key={label} aria-pressed={greater===!!i} onClick={()=>{
++            if(greater===!!i)return;
++            try{localStorage.setItem("cagework.mode",i?"gt":"classic");window.location.reload()}catch{setExportNote("Enable local storage to switch games.")}
++          }}>{label}</button>)}
++        </div>
++        <p className="lede">{greater ? "Compare cage totals. Find the missing sums." : resume ? "Choose a level to pick up where you left off." : "Start with Level 1 for a guided game."}</p>
+       </header>
+       {ready && resume && (
+         <button type="button" className="card" onClick={onResume}>
+@@ -956,20 +971,21 @@
+           </span>
+         </button>
+       )}
+-      <button type="button" className="btn btn-primary btn-block" disabled={!ready} onClick={onDaily}>
++      {!greater && <><button type="button" className="btn btn-primary btn-block" disabled={!ready} onClick={onDaily}>
+         {games.daily?.daily === today ? "Continue today’s cage" : dailyDone ? "Replay today's cage" : "Play today's cage"}
+       </button>
+       <p className="quiet daily-meta">
+         {prettyDate(today)}
+         {dailyDone ? " · solved" : ""}
+       </p>
++      </>}
+       <section className="stack" aria-label="Difficulties">
+         <p className="kicker">Choose a level</p>
+-        {DIFFICULTIES.map((diff) => (
++        {DIFFICULTIES.slice(greater?4:0).map((diff) => (
+           <button key={diff} type="button" className="row-btn" disabled={!ready} onClick={() => onDiff(diff)}>
+             <span>
+               <b>{levelLabel(diff)}</b>
+-              {games[diff] ? `Continue · ${formatClock(games[diff]!.elapsed)} · ${games[diff]!.values.filter(Boolean).length}/81` : diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
++              {games[diff] ? `Continue · ${formatClock(games[diff]!.elapsed)} · ${games[diff]!.values.filter(Boolean).length}/81` : greater ? ["Compare totals","Follow chains","Combine constraints","Find missing sums","Link regions","Deep deductions"][DIFFICULTIES.indexOf(diff)-4] : diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
+             </span>
+           </button>
+         ))}
+@@ -1003,6 +1019,7 @@
+       <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
+       <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
+       <div className="prose">
++        {greater&&<section><h2>Greater Than</h2><p>Compare the totals on both sides of a sign. The narrow end points toward the smaller sum. A bar allows equality. Blank cages have an unknown sum. A sign rotated a quarter turn reads from top to bottom.</p></section>}
+         <section>
+           <h2>Rows, columns, boxes</h2>
+           <p>Each one holds the digits 1 through 9 exactly once.</p>
+@@ -1045,8 +1062,8 @@
+ 
+ function Record({ save, onBack }: { save: Save; onBack: () => void }) {
+   const rows: { id: string; label: string }[] = [
+-    { id: "daily", label: "Daily" },
+-    ...DIFFICULTIES.map((d) => ({ id: d, label: levelLabel(d) })),
++    ...(greater?[]:[{ id: "daily", label: "Daily" }]),
++    ...DIFFICULTIES.slice(greater?4:0).map((d) => ({ id: d, label: levelLabel(d) })),
+   ];
+   return (
+     <main className="sheet">
+@@ -1477,7 +1494,7 @@
+                 else if (!inSum && peer) cls.push("is-peer");
+                 const note = play.notes[i] ?? 0;
+                 const label = `Row ${rowOf(i) + 1} column ${colOf(i) + 1}${value ? `, ${value}` : ", empty"}${
+-                  head ? `, cage ${play.puzzle.cages[cage].sum}` : ""
++                  head ? `, cage ${play.puzzle.cages[cage].sum||"unknown"}` : ""
+                 }`;
+                 return (
+                   <button
+@@ -1528,7 +1545,11 @@
+               <path d="M3 0V9M6 0V9M0 3H9M0 6H9" />
+             </svg>
+             <div className="sums" aria-hidden>
++              {play.puzzle.links?.map(({i,j,op})=><span key={i+"-"+j} className="gt-sign"
++                style={{left:((i%9)+(j===i+1?1:.5))*100/9+"%",top:(Math.floor(i/9)+(j===i+1?.5:1))*100/9+"%",
++                transform:"translate(-50%,-50%) rotate("+(j===i+1?0:90)+"deg)"}}>{signs[op]}</span>)}
+               {play.puzzle.cages.map((cage, i) => {
++                if(!cage.sum)return null;
+                 const head = cageHead(cage);
+                 const tone = cageTone(cage, play.values, bad);
+                 return (
+@@ -1729,7 +1750,7 @@
+       <div className="selection-detail">
+         <p><span>Sum</span><strong>{picked.total}</strong></p>
+         <small>
+-          {cages.length === 1 && `Cage ${cages[0].sum} · `}
++          {cages.length === 1 && `Cage ${cages[0].sum||"?"} · `}
+           {picked.empty} empty
+           {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
+         </small>
+@@ -1758,15 +1779,16 @@
+   const index = cageIndexAt(play.puzzle.cages, selected);
+   const cage = play.puzzle.cages[index];
+   if (!cage) return null;
+-  const combos = cageCombos(cage.sum, cage.cells.length);
+-  const available = new Set(liveCombos(cage, play.values).map(combo => comboKey(cage, combo)));
++  const totals=play.puzzle.links?domains(play.puzzle,play.values)[index]:[cage.sum];
++  const combos = (cage.sum?[cage.sum]:totals).flatMap(sum=>cageCombos(sum,cage.cells.length));
++  const available = new Set(totals.flatMap(sum=>liveCombos({...cage,sum}, play.values)).map(combo => comboKey(cage, combo)));
+   const struck = new Set(play.struck ?? []);
+   const filled = cage.cells.filter((i) => play.values[i] > 0).length;
+   return (
+     <>
+       {groupCell == null && <div className="cage-heading">
+         <p className="side-label">
+-          Cage {cage.sum} · {cage.cells.length} cells · {filled} filled
++          Cage {cage.sum||"?"} · {cage.cells.length} cells · {filled} filled
+         </p>
+         <button
+           type="button"
+@@ -1775,6 +1797,13 @@
+         >
+           Auto Notes
+         </button>
++      </div>}
++      {play.puzzle.links && <div className="gt-info">
++        {!cage.sum && <b>Possible totals · {totals.join(", ")||"none"} </b>}
++        {play.puzzle.links.filter(e=>e.a===index||e.b===index).map(({a,b,i,j,op})=>{
++          const other=a===index?b:a,head=cageHead(play.puzzle.cages[other]);
++          return <span key={i+"-"+j}>This cage {signs[a===index?op:[2,1,0,4,3][op]]} {play.puzzle.cages[other].sum||"?"} (R{rowOf(head)+1}C{colOf(head)+1}) </span>
++        })}
+       </div>}
+       {available.size === 0 && (
+         <p className="quiet">No set still fits what is placed.</p>
+@@ -1793,7 +1822,7 @@
+               aria-pressed={struck.has(key)}
+               onClick={() => onToggle(key)}
+             >
+-              {combo.join(" ")}
++              {!cage.sum&&<small>{combo.reduce((a,b)=>a+b,0)} · </small>}{combo.join(" ")}
+             </button>
+           );
+         })}
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1143,3 +1143,13 @@
+   .play-grid:has(.sum-readout) .side:has(.sets) {align-self:stretch;overflow-y:auto}
+   .side .sum-readout ~ .sets {max-height:none;overflow:visible}
+ }
++.gt-switch {margin:12px auto;max-width:420px}
++.gt-switch button {min-height:44px;font-size:16px;flex:1}
++.gt-sign {position:absolute;z-index:5;display:grid;place-items:center;background:white;color:#0e2039;
++ width:3.45cqw;height:3.45cqw;border-radius:28%;box-shadow:0 0 0 .16cqw #334155;
++ font:800 3.12cqw/1 Arial,sans-serif;pointer-events:none}
++.monochrome .gt-sign{color:#000;box-shadow:0 0 0 .18cqw black}
++.gt-info{display:flex;flex-wrap:wrap;gap:3px 9px;font-size:13px;line-height:1.3;margin:4px 0}
++.gt-info b{width:100%}
++.side:has(.gt-info){overflow-y:auto;min-height:0}
++.side:has(.gt-info) .set small{font-size:11px;font-weight:400}
