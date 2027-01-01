@@ -11,7 +11,7 @@ bank=unpack("bank")
 assert hashlib.sha256(bank).hexdigest()=="226f470dc1e95b35f56ab3b7d0cd8e9443f3a54af58b16aafe321977cce3ec02"
 assert list(map(len,json.loads(bank)))==[8334,8334,8333,8333,8333,8333]
 js=unpack("ui").replace(b'__gt__',bank).replace(b'__puzzles__',(lib/"puzzles.json").read_bytes())
-assert hashlib.sha256(js).hexdigest()=="51de736bd39d3870dc3a2bfa2c20bef13676aa6e619d8db189ed0510437e8aa9"
+assert hashlib.sha256(js).hexdigest()=="fad529f06ce2c2d55e30f70152858fe21c72a2d2c063d123714081997ea48448"
 css=web/"src/styles.css"
 old=css.read_bytes()
 subprocess.run(["patch","-p1","-F","0","-i",str(here/"upgrade.patch")],cwd=web,check=True)

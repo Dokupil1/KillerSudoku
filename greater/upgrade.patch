@@ -29,6 +29,18 @@
  
  const TRACKS = [...DIFFICULTIES, "daily"] as const;
  
+@@ -91,9 +92,9 @@
+   };
+ }
+ 
+-export function loadSave(): Save {
++export function loadSave(mode = greater): Save {
+   try {
+-    const raw = localStorage.getItem(KEY);
++    const raw = localStorage.getItem(mode ? "cagework.gt.v2" : "cagework.v1");
+     if (!raw) return emptySave();
+     const { game: legacy, ...parsed } = JSON.parse(raw) as Partial<Save> & { game?: SavedGame };
+     if (!parsed || parsed.version !== 1) return emptySave();
 --- a/src/components/cagework/app.tsx
 +++ b/src/components/cagework/app.tsx
 @@ -1,3 +1,5 @@
@@ -37,7 +49,32 @@
  import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
  import {
    ArrowLeft,
-@@ -128,7 +130,7 @@
+@@ -124,11 +126,32 @@
+   };
+ }
+ 
++// Permanent block starts by zero-based level. Append new blocks, never renumber.
++const starts = [1,5001,10001,15001,20001,25001,30001,35001,40001,45001,
++  50001,58335,66669,75002,83335,91668];
++function locate(n:number) {
++  if(!Number.isInteger(n)||n<1||n>100000)return null;
++  let block=starts.length-1;
++  while(n<starts[block])block--;
++  const gt=block>=10, level=gt?block-6:block;
++  return {gt,level,index:n-starts[block],diff:DIFFICULTIES[level]};
++}
++function numberOf(game:SavedGame){
++  if(game.daily){
++    const serial=((dayNumber(game.daily)%50000)+50000)%50000;
++    return starts[(serial*3)%10]+Math.floor(serial/10);
++  }
++  const match=/^(cw1|cw2|gt2)-(\d+)-(\d+)$/.exec(game.puzzle.id);
++  if(!match)return null;
++  const level=Number(match[2])-1;
++  if(match[1]==="cw1" && level>=4)return null;
++  return starts[level+(match[1]==="gt2"?6:0)]+Number(match[3])-1;
++}
+ function deal(diff: Difficulty, daily: string | null): Play {
    const serial = daily ? ((dayNumber(daily) % 50000) + 50000) % 50000 : 0;
    const level = daily ? (serial * 3) % 10 : DIFFICULTIES.indexOf(diff);
    const index = daily ? Math.floor(serial / 10) : Math.floor(Math.random() * 5000);
@@ -46,7 +83,7 @@
    if (daily) puzzle.id = `daily-${daily}`;
    return fresh(puzzle, daily);
  }
-@@ -203,13 +205,17 @@
+@@ -203,13 +226,17 @@
  const seenTours = new Set<Tour>();
  function seenTour(kind: Tour) {
    if (seenTours.has(kind)) return true;
@@ -66,7 +103,7 @@
    const [title, example, body] = pages[step];
    const last = step === pages.length - 1;
    const action = replay ? "Done" : kind === "advanced" ? "Play" : "Choose a game";
-@@ -244,7 +250,7 @@
+@@ -244,7 +271,7 @@
    function finishGuide() {
      if (!tour) return;
      seenTours.add(tour);
@@ -75,7 +112,63 @@
      setTour(null);
      const next = waiting.current;
      waiting.current = null;
-@@ -435,6 +441,7 @@
+@@ -254,6 +281,27 @@
+   const [ready, setReady] = useState(false);
+   const [screen, setScreen] = useState<Screen>("home");
+   const [play, setPlay] = useState<Play | null>(null);
++  const [lookup,setLookup]=useState<string|null>(null);
++  const [lookupError,setLookupError]=useState("");
++  function chooseNumber(){setLookupError("");setLookup("")}
++  function jump(n:number,loaded=save){
++    const dest=locate(n);
++    if(!dest)return;
++    if(dest.gt!==greater){
++      try{
++        sessionStorage.setItem("cagework.jump",String(n));
++        localStorage.setItem("cagework.mode",dest.gt?"gt":"classic");
++        window.location.reload();
++      }catch{setLookupError("Enable storage to switch games.")}
++      return;
++    }
++    setLookup(null);
++    if(play && numberOf(play)===n)return;
++    const {level,index,diff,gt}=dest;
++    const saved=loaded.games[diff];
++    if(saved && numberOf(saved)===n){openPlay(fromSaved(saved));return}
++    openPlay(fresh(gt?greaterPuzzle(level,diff,index):readPuzzle(level,index,diff),null));
++  }
+   const [settings, setSettings] = useState(false);
+   const credited = useRef(false);
+   const saveRef = useRef(save);
+@@ -267,6 +315,9 @@
+ 
+   useEffect(() => {
+     const loaded = loadSave();
++    let n=0;
++    try{n=Number(sessionStorage.getItem("cagework.jump"));sessionStorage.removeItem("cagework.jump")}catch{}
++    if(locate(n)?.gt===greater){setSave(loaded);setReady(true);jump(n,loaded);return}
+     if (!seenTour("welcome") && !loaded.lastPlayed && !Object.keys(loaded.games).length &&
+         !loaded.stats.solved) setTour("welcome");
+     setSave(loaded);
+@@ -352,7 +403,7 @@
+     const onKey = (e: KeyboardEvent) => {
+       if (screenRef.current !== "play") return;
+       const current = playRef.current;
+-      if (!current || current.paused || current.won || settings || pendingErase) return;
++      if (!current || current.paused || current.won || lookup!==null || settings || pendingErase) return;
+       const target = e.target as HTMLElement | null;
+       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+       if (e.key >= "1" && e.key <= "9") {
+@@ -381,7 +432,7 @@
+     };
+     window.addEventListener("keydown", onKey);
+     return () => window.removeEventListener("keydown", onKey);
+-  }, [settings, pendingErase, save.options]);
++  }, [settings, pendingErase, save.options,lookup]);
+ 
+   const bad = useMemo(
+     () => play ? play.checked.flatMap((flag,i)=>flag ? [i] : []) : [],
+@@ -435,6 +486,7 @@
          const cages = prev.puzzle.cages;
          const cage = cages[cageIndexAt(cages, i)];
          if (!cage) return false;
@@ -83,7 +176,7 @@
          if (guardNotes) return !!(pencilMask(cage, prev.values, i) & bit);
          // With house checks off, enforce only the cage total and distinct digits.
          const required = [...cage.cells.map(j => prev.values[j]).filter(Boolean), digit];
-@@ -492,7 +499,7 @@
+@@ -492,7 +544,7 @@
    function fillNotes(cells: number[]) {
      const prev = playRef.current;
      if (!prev || prev.won || prev.paused || !cells.length) return;
@@ -92,7 +185,7 @@
      if (notes.every((mask,i) => mask === prev.notes[i])) return;
      playNote();
      patch(() => ({ ...withHistory(prev), notes, started: true, running: true, hint: null }));
-@@ -592,7 +599,7 @@
+@@ -592,7 +644,7 @@
      const prev = playRef.current;
      if (!prev || prev.won) return;
      unlockAudio();
@@ -101,23 +194,81 @@
      const cost = hint.type === "place" || hint.type === "study" ? 1 : 0;
      patch(() => ({ ...prev, hint, hints: prev.hints + cost }));
    }
-@@ -701,6 +708,7 @@
+@@ -632,6 +684,10 @@
+     openPlay(saved ? fromSaved(saved) : deal(diff, null));
+   }
+ 
++  const num=lookup && /^[0-9]+$/.test(lookup)?Number(lookup):0;
++  const target=locate(num);
++  const prior=target && (target.gt===greater?save:loadSave(target.gt)).games[target.diff];
++  const replace=prior && numberOf(prior)!==num && (prior.started||prior.history.length>0) && !(play && numberOf(play)===num);
+   if (tour) return <div className="desk" data-theme={save.theme}><Guide kind={tour} replay={screen === "how"} finish={finishGuide}/></div>;
+   return (
+     <div
+@@ -641,8 +697,20 @@
+         unlockAudio();
+       }}
+     >
++      {lookup!==null && <Modal title="Play by number" onClose={()=>setLookup(null)}>
++        <form onSubmit={e=>{e.preventDefault();if(target)jump(num)}}>
++          <label>Puzzle number (1–100,000)
++            <input className="number-field" autoFocus inputMode="numeric" enterKeyHint="go" value={lookup}
++              onChange={e=>setLookup(e.target.value.trim().replace(/^(?:#)/,"").replace(/^(\d{1,3}),(\d{3})$/,"$1$2"))}/>
++          </label>
++          <p aria-live="polite">{lookupError || (target ? (target.gt?"Greater Than":"Classic")+" · "+levelLabel(target.diff) : lookup?"Enter a number from 1 to 100,000.":"Choose any Classic or Greater Than puzzle.")}</p>
++          {replace && <p role="alert">This will replace your unfinished game{numberOf(prior)?" #"+numberOf(prior):""} at this level.</p>}
++          <button className="btn btn-primary btn-block" type="submit" disabled={!target}>{replace?"Replace and play":prior && numberOf(prior)===num?"Continue":"Play"}</button>
++          <button className="btn btn-quiet btn-block" type="button" onClick={()=>setLookup(null)}>Cancel</button>
++        </form>
++      </Modal>}
+       {screen === "home" && (
+-        <Home
++        <Home onNumber={chooseNumber}
+           ready={ready}
+           today={today}
+           dailyDone={dailyDone}
+@@ -659,7 +727,7 @@
+       {screen === "how" && <HowTo showGuide={setTour} onBack={() => setScreen("home")} />}
+       {screen === "record" && <Record save={save} onBack={() => setScreen("home")} />}
+       {screen === "play" && play && (
+-        <PlayView
++        <PlayView key={play.puzzle.id} onNumber={chooseNumber}
+           play={play}
+           bad={bad}
+           options={save.options}
+@@ -701,6 +769,7 @@
          <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">{play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}</p>
-+          {greater && <p className="quiet">Greater Than · Puzzle #{play.puzzle.id.split("-").pop()}</p>}
++          {numberOf(play) && <p className="quiet">{greater?"Greater Than":"Classic"} · Puzzle #{numberOf(play)}</p>}
            <button type="button" className="btn btn-primary btn-block" onClick={() => patch((p) => ({ ...p, paused: false }))}>
              Resume
            </button>
-@@ -721,6 +729,7 @@
+@@ -721,6 +790,7 @@
        )}
        {play?.won && screen === "play" && (
          <Modal title="Solved" onClose={() => setScreen("home")}>
-+          {greater && <p className="quiet">Greater Than · Puzzle #{play.puzzle.id.split("-").pop()}</p>}
++          {numberOf(play) && <p className="quiet">{greater?"Greater Than":"Classic"} · Puzzle #{numberOf(play)}</p>}
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">
              {play.daily ? "Today's cage" : levelLabel(play.puzzle.difficulty)}
-@@ -945,7 +954,13 @@
+@@ -888,6 +958,7 @@
+ } as const;
+ 
+ function Home({
++  onNumber,
+   ready,
+   today,
+   dailyDone,
+@@ -900,6 +971,7 @@
+   onRecord,
+   onSettings,
+ }: {
++  onNumber: () => void;
+   ready: boolean;
+   today: string;
+   dailyDone: boolean;
+@@ -945,7 +1017,13 @@
        <header>
          <p className="kicker">Killer sudoku</p>
          <h1 className="display">Cagework</h1>
@@ -132,7 +283,7 @@
        </header>
        {ready && resume && (
          <button type="button" className="card" onClick={onResume}>
-@@ -956,20 +971,21 @@
+@@ -956,20 +1034,22 @@
            </span>
          </button>
        )}
@@ -146,6 +297,7 @@
        </p>
 +      </>}
        <section className="stack" aria-label="Difficulties">
++        <button className="btn btn-quiet btn-block" onClick={onNumber}>Play by number</button>
          <p className="kicker">Choose a level</p>
 -        {DIFFICULTIES.map((diff) => (
 +        {DIFFICULTIES.slice(greater?4:0).map((diff) => (
@@ -157,7 +309,7 @@
              </span>
            </button>
          ))}
-@@ -1003,6 +1019,7 @@
+@@ -1003,6 +1083,7 @@
        <button className="btn btn-quiet" onClick={()=>showGuide("welcome")}>Quick start</button>
        <button className="btn btn-quiet" onClick={()=>showGuide("advanced")}>Level 7+ tips</button>
        <div className="prose">
@@ -165,7 +317,7 @@
          <section>
            <h2>Rows, columns, boxes</h2>
            <p>Each one holds the digits 1 through 9 exactly once.</p>
-@@ -1045,8 +1062,8 @@
+@@ -1045,8 +1126,8 @@
  
  function Record({ save, onBack }: { save: Save; onBack: () => void }) {
    const rows: { id: string; label: string }[] = [
@@ -176,7 +328,35 @@
    ];
    return (
      <main className="sheet">
-@@ -1477,7 +1494,7 @@
+@@ -1146,6 +1227,7 @@
+ }
+ 
+ function PlayView({
++  onNumber,
+   play,
+   bad,
+   options,
+@@ -1166,6 +1248,7 @@
+   onCheck,
+   onPause,
+ }: {
++  onNumber: () => void;
+   play: Play;
+   bad: number[];
+   options: Save["options"];
+@@ -1424,8 +1507,10 @@
+         ) : (
+           <>
+             <h1 style={{minWidth:0, lineHeight:1.15}}>
+-              {title}
++              <button type="button" className="jump" onClick={onNumber} aria-label={"Play by number, "+title+", puzzle "+(numberOf(play)??"")}>
++              {title} <small>#{numberOf(play)??"Find"}</small>
+               {!play.daily && <span style={{display:"block",fontSize:"clamp(12px,3.4vw,15px)",fontWeight:500,whiteSpace:"normal",overflowWrap:"anywhere"}}>{levelNames[play.puzzle.difficulty]}</span>}
++              </button>
+             </h1>
+             <span className="clock" aria-label="Elapsed time" hidden={!options.timer}>
+               {formatClock(play.elapsed)}
+@@ -1477,7 +1562,7 @@
                  else if (!inSum && peer) cls.push("is-peer");
                  const note = play.notes[i] ?? 0;
                  const label = `Row ${rowOf(i) + 1} column ${colOf(i) + 1}${value ? `, ${value}` : ", empty"}${
@@ -185,7 +365,7 @@
                  }`;
                  return (
                    <button
-@@ -1528,7 +1545,11 @@
+@@ -1528,7 +1613,11 @@
                <path d="M3 0V9M6 0V9M0 3H9M0 6H9" />
              </svg>
              <div className="sums" aria-hidden>
@@ -197,7 +377,7 @@
                  const head = cageHead(cage);
                  const tone = cageTone(cage, play.values, bad);
                  return (
-@@ -1729,7 +1750,7 @@
+@@ -1729,7 +1818,7 @@
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
          <small>
@@ -206,7 +386,7 @@
            {picked.empty} empty
            {picked.unknown > 0 && ` · ${picked.unknown} uncounted`}
          </small>
-@@ -1758,15 +1779,16 @@
+@@ -1758,15 +1847,16 @@
    const index = cageIndexAt(play.puzzle.cages, selected);
    const cage = play.puzzle.cages[index];
    if (!cage) return null;
@@ -226,7 +406,7 @@
          </p>
          <button
            type="button"
-@@ -1775,6 +1797,13 @@
+@@ -1775,6 +1865,13 @@
          >
            Auto Notes
          </button>
@@ -240,7 +420,7 @@
        </div>}
        {available.size === 0 && (
          <p className="quiet">No set still fits what is placed.</p>
-@@ -1793,7 +1822,7 @@
+@@ -1793,7 +1890,7 @@
                aria-pressed={struck.has(key)}
                onClick={() => onToggle(key)}
              >
@@ -251,7 +431,7 @@
          })}
 --- a/src/styles.css
 +++ b/src/styles.css
-@@ -1143,3 +1143,13 @@
+@@ -1143,3 +1143,17 @@
    .play-grid:has(.sum-readout) .side:has(.sets) {align-self:stretch;overflow-y:auto}
    .side .sum-readout ~ .sets {max-height:none;overflow:visible}
  }
@@ -265,3 +445,7 @@
 +.gt-info b{width:100%}
 +.side:has(.gt-info){overflow-y:auto;min-height:0}
 +.side:has(.gt-info) .set small{font-size:11px;font-weight:400}
++.top .jump {background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;min-height:44px;width:100%}
++.jump small {font-size:clamp(11px,3.1vw,14px);font-weight:500;text-decoration:underline;text-underline-offset:2px}
++.number-field {width:100%;padding:12px;font-size:20px;border:1px solid #8994a6;border-radius:10px;background:transparent;color:inherit}
++.modal-back:has(.number-field){align-items:start;padding-top:max(6vh,env(safe-area-inset-top));overflow:auto}
