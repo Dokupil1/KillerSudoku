@@ -8,15 +8,18 @@
    liveCombos,
    groupPencils,
    selectionSummary, starterCells,
-@@ -51,6 +52,7 @@
+@@ -49,8 +50,10 @@
+   loadSave,
+   prettyDate,
    recordWin,
++  rememberGame,
    todayKey,
    writeSave,
 +  defaultOptions,
    type Save,
    type SavedGame,
  } from "@/lib/killer/save";
-@@ -161,6 +163,7 @@
+@@ -161,6 +164,7 @@
    const credited = useRef(false);
    const saveRef = useRef(save);
    const playRef = useRef(play);
@@ -24,7 +27,15 @@
    const groupRef = useRef<number[]>([]);
    const screenRef = useRef(screen);
    saveRef.current = save;
-@@ -178,10 +181,14 @@
+@@ -170,18 +174,19 @@
+   useEffect(() => {
+     const loaded = loadSave();
+     setSave(loaded);
+-    if (loaded.game && !loaded.game.won) {
+-      setPlay(fromSaved(loaded.game));
+-    }
+     setReady(true);
+   }, []);
  
    useEffect(() => {
      document.documentElement.dataset.theme = save.theme;
@@ -41,7 +52,34 @@
  
    useEffect(() => {
      if (!play || cagesConnected(play.puzzle.cages)) return;
-@@ -251,7 +258,7 @@
+@@ -191,7 +196,7 @@
+   useEffect(() => {
+     if (!ready || !play) return;
+     setSave((prev) => {
+-      const next = { ...prev, game: toSaved(play) };
++      const next = rememberGame(prev, toSaved(play));
+       writeSave(next);
+       return next;
+     });
+@@ -201,7 +206,7 @@
+     if (!ready) return;
+     const persist = () => {
+       const current = playRef.current;
+-      writeSave({ ...saveRef.current, game: current ? toSaved(current) : saveRef.current.game });
++      writeSave(current ? rememberGame(saveRef.current, toSaved(current)) : saveRef.current);
+     };
+     const id = window.setInterval(persist, 5000);
+     const onHide = () => {
+@@ -240,7 +245,7 @@
+     if (!play || !play.won || credited.current) return;
+     credited.current = true;
+     setSave((prev) => {
+-      const next = { ...recordWin(prev, toSaved(play)), game: toSaved(play) };
++      const next = rememberGame(recordWin(prev, toSaved(play)), toSaved(play));
+       writeSave(next);
+       return next;
+     });
+@@ -251,7 +256,7 @@
      const onKey = (e: KeyboardEvent) => {
        if (screenRef.current !== "play") return;
        const current = playRef.current;
@@ -50,7 +88,7 @@
        const target = e.target as HTMLElement | null;
        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
        if (e.key >= "1" && e.key <= "9") {
-@@ -280,7 +287,7 @@
+@@ -280,14 +285,28 @@
      };
      window.addEventListener("keydown", onKey);
      return () => window.removeEventListener("keydown", onKey);
@@ -59,7 +97,28 @@
  
    const bad = useMemo(
      () => play ? play.checked.flatMap((flag,i)=>flag ? [i] : []) : [],
-@@ -303,13 +310,29 @@
+     [play],
+   );
+ 
++  function leavePuzzle() {
++    const current = playRef.current;
++    if (current) {
++      const next = rememberGame(saveRef.current, toSaved(current));
++      writeSave(next);
++      saveRef.current = next;
++      setSave(next);
++    }
++    groupRef.current = [];
++    setPlay(null);
++    setScreen("home");
++  }
++
+   function openPlay(next: Play) {
++    groupRef.current = [];
+     credited.current = next.won;
+     setPlay(next);
+     setScreen("play");
+@@ -303,13 +322,29 @@
      if (!prev || prev.won || prev.paused) return;
      unlockAudio();
      const marked = group ?? groupRef.current;
@@ -95,7 +154,7 @@
        playNote();
        patch(() => ({
          ...withHistory(prev),
-@@ -338,7 +361,7 @@
+@@ -338,7 +373,7 @@
      const seen = new Set(PEERS[i]);
      const cage = prev.puzzle.cages.find((c) => c.cells.includes(i));
      cage?.cells.forEach((cell) => seen.add(cell));
@@ -104,7 +163,7 @@
      const won = values.every((v, idx) => v === prev.puzzle.solution[idx]);
      playPlace();
      patch(() => ({
-@@ -370,17 +393,30 @@
+@@ -370,17 +405,30 @@
      });
    }
  
@@ -142,7 +201,7 @@
      playErase();
      patch(() => ({ ...withHistory(prev), values, notes, checked, hint: null, won: false, running: true, started: true }));
    }
-@@ -435,6 +471,7 @@
+@@ -435,6 +483,7 @@
    }
  
    function toggleNotes() {
@@ -150,7 +209,7 @@
      patch((p) => ({ ...p, noteMode: !p.noteMode }));
    }
  
-@@ -448,6 +485,7 @@
+@@ -448,6 +497,7 @@
    }
  
    function placeHint() {
@@ -158,15 +217,45 @@
      const prev = playRef.current;
      if (!prev?.hint || prev.hint.type !== "place") return;
      playRef.current = { ...prev, selected: prev.hint.cell, noteMode: false };
-@@ -503,6 +541,7 @@
+@@ -473,7 +523,13 @@
+ 
+   const today = todayKey();
+   const dailyDone = save.stats.dailies.includes(today);
+-  const resume = save.game && !save.game.won ? save.game : null;
++  const daily = save.games.daily?.daily === today ? save.games.daily : null;
++  const last = save.lastPlayed === "daily" ? daily : save.lastPlayed && save.games[save.lastPlayed];
++  const resume = last ?? Object.values(save.games).find(g => g && !g.daily) ?? daily;
++  function playLevel(diff: Difficulty) {
++    const saved = save.games[diff];
++    openPlay(saved ? fromSaved(saved) : deal(diff, null));
++  }
+ 
+   return (
+     <div
+@@ -489,8 +545,9 @@
+           today={today}
+           dailyDone={dailyDone}
+           resume={resume}
+-          onDaily={() => openPlay(deal("keen", today))}
+-          onDiff={(diff) => openPlay(deal(diff, null))}
++          games={save.games}
++          onDaily={() => openPlay(daily ? fromSaved(daily) : deal("keen", today))}
++          onDiff={playLevel}
+           onResume={() => resume && openPlay(fromSaved(resume))}
+           onHow={() => setScreen("how")}
+           onRecord={() => setScreen("record")}
+@@ -503,8 +560,9 @@
          <PlayView
            play={play}
            bad={bad}
 +          options={save.options}
            peers={save.peers}
-           onBack={() => setScreen("home")}
+-          onBack={() => setScreen("home")}
++          onBack={leavePuzzle}
            onSelect={(i) => patch((p) => ({ ...p, selected: i }))}
-@@ -523,7 +562,21 @@
+           onDigit={(d, cells) => enterDigit(d, cells)}
+           onFillNotes={fillNotes}
+@@ -523,7 +581,21 @@
            onPause={() => patch((p) => ({ ...p, paused: true }))}
          />
        )}
@@ -189,7 +278,19 @@
          <Modal title="Paused" onClose={() => patch((p) => ({ ...p, paused: false }))}>
            <p className="time">{formatClock(play.elapsed)}</p>
            <p className="quiet">{play.daily ? "Today's cage" : DIFFICULTY_COPY[play.puzzle.difficulty].label}</p>
-@@ -569,6 +622,7 @@
+@@ -558,9 +630,9 @@
+           <button
+             type="button"
+             className="btn btn-primary btn-block"
+-            onClick={() => openPlay(deal(play.puzzle.difficulty, null))}
++            onClick={() => playLevel(play.puzzle.difficulty)}
+           >
+-            Another cage
++            {save.games[play.puzzle.difficulty] && play.daily ? "Continue level" : "Another cage"}
+           </button>
+           <button type="button" className="btn btn-quiet btn-block" onClick={() => setScreen("home")}>
+             Desk
+@@ -569,6 +641,7 @@
        )}
        {settings && (
          <Modal title="Settings" onClose={() => setSettings(false)}>
@@ -197,7 +298,7 @@
            <p className="side-label">Surface</p>
            <div className="seg" role="group" aria-label="Theme">
              <button
-@@ -591,6 +645,14 @@
+@@ -591,6 +664,14 @@
            <button
              type="button"
              className="btn btn-quiet btn-block"
@@ -212,7 +313,7 @@
              aria-pressed={save.sound}
              onClick={() => setSave((s) => ({ ...s, sound: !s.sound }))}
            >
-@@ -605,6 +667,25 @@
+@@ -605,6 +686,25 @@
            >
              {save.peers ? "House highlight on" : "House highlight off"}
            </button>
@@ -238,7 +339,7 @@
            <button type="button" className="btn btn-primary btn-block" onClick={() => setSettings(false)}>
              Done
            </button>
-@@ -614,6 +695,77 @@
+@@ -614,11 +714,83 @@
    );
  }
  
@@ -268,7 +369,7 @@
 +    ],
 +    [
 +      "tapAway",
-+      "Tap outside a dragged selection to clear it"
++      "Tap outside a group to clear the selection"
 +    ],
 +    [
 +      "useClues",
@@ -316,7 +417,54 @@
  function Home({
    ready,
    today,
-@@ -845,9 +997,34 @@
+   dailyDone,
+   resume,
++  games,
+   onDaily,
+   onDiff,
+   onResume,
+@@ -630,6 +802,7 @@
+   today: string;
+   dailyDone: boolean;
+   resume: SavedGame | null;
++  games: Save["games"];
+   onDaily: () => void;
+   onDiff: (d: Difficulty) => void;
+   onResume: () => void;
+@@ -670,7 +843,7 @@
+       <header>
+         <p className="kicker">Killer sudoku</p>
+         <h1 className="display">Cagework</h1>
+-        <p className="lede">Start with Level 1 for a guided game.</p>
++        <p className="lede">{resume ? "Choose a level to pick up where you left off." : "Start with Level 1 for a guided game."}</p>
+       </header>
+       {ready && resume && (
+         <button type="button" className="card" onClick={onResume}>
+@@ -681,8 +854,8 @@
+           </span>
+         </button>
+       )}
+-      <button type="button" className="btn btn-primary btn-block" onClick={onDaily}>
+-        {dailyDone ? "Replay today's cage" : "Play today's cage"}
++      <button type="button" className="btn btn-primary btn-block" disabled={!ready} onClick={onDaily}>
++        {games.daily?.daily === today ? "Continue today’s cage" : dailyDone ? "Replay today's cage" : "Play today's cage"}
+       </button>
+       <p className="quiet daily-meta">
+         {prettyDate(today)}
+@@ -691,10 +864,10 @@
+       <section className="stack" aria-label="Difficulties">
+         <p className="kicker">Choose a level</p>
+         {DIFFICULTIES.map((diff) => (
+-          <button key={diff} type="button" className="row-btn" onClick={() => onDiff(diff)}>
++          <button key={diff} type="button" className="row-btn" disabled={!ready} onClick={() => onDiff(diff)}>
+             <span>
+               <b>{DIFFICULTY_COPY[diff].label}</b>
+-              {diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
++              {games[diff] ? `Continue · ${formatClock(games[diff]!.elapsed)} · ${games[diff]!.values.filter(Boolean).length}/81` : diff==="gentle" ? "Beginner · 27 starter digits" : DIFFICULTY_COPY[diff].blurb}
+             </span>
+           </button>
+         ))}
+@@ -845,9 +1018,34 @@
    return color.map((n) => CAGE_FILLS[n]);
  }
  
@@ -351,7 +499,7 @@
    peers,
    onBack,
    onSelect,
-@@ -867,14 +1044,15 @@
+@@ -867,14 +1065,15 @@
  }: {
    play: Play;
    bad: number[];
@@ -369,7 +517,7 @@
    onUndo: () => void;
    onRedo: () => void;
    onNotes: () => void;
-@@ -893,8 +1071,60 @@
+@@ -893,8 +1092,60 @@
    const fills = useMemo(() => cageFills(play.puzzle.cages), [play.puzzle]);
    const boardRef = useRef<HTMLDivElement>(null);
    const sumRef = useRef<number[]>([]);
@@ -430,7 +578,7 @@
    const gesture = useRef<{
      id: number;
      start: number;
-@@ -918,14 +1148,13 @@
+@@ -918,14 +1169,13 @@
    }, []);
    useEffect(() => {
      setSumming(false);
@@ -446,7 +594,7 @@
    const sumSet = useMemo(() => new Set(sumCells), [sumCells]);
    const summedIds = useMemo(() => {
      const ids: number[] = [];
-@@ -936,11 +1165,13 @@
+@@ -936,11 +1186,13 @@
      return ids;
    }, [sumCells, play.puzzle]);
    const summedCages = summedIds.map((id) => play.puzzle.cages[id]);
@@ -462,7 +610,7 @@
      setSumCells(next);
    }
  
-@@ -954,7 +1185,25 @@
+@@ -954,7 +1206,25 @@
      commitSum(cur.includes(i) ? cur.filter((n) => n !== i) : [...cur, i]);
    }
  
@@ -473,7 +621,7 @@
 +  }
 +
 +  function tapGroup(i: number) {
-+    if (options.tapAway && !additiveTaps.current && !sumRef.current.includes(i)) {
++    if (options.tapAway && sumRef.current.length > 1 && !sumRef.current.includes(i)) {
 +      dismissGroup(i);
 +      return;
 +    }
@@ -488,7 +636,7 @@
      commitSum([]);
    }
  
-@@ -996,6 +1245,7 @@
+@@ -996,6 +1266,7 @@
      if (cell === current.last) return;
      if (!current.moved) {
        if (Math.hypot(e.clientX-current.x,e.clientY-current.y)<6) return;
@@ -496,7 +644,7 @@
        current.mode = "select";
        setSumming(true);
        current.moved = true;
-@@ -1013,8 +1263,8 @@
+@@ -1013,8 +1284,8 @@
      onBoardPointerMove(e);
      gesture.current = null;
      if (current.mode === "select") {
@@ -507,7 +655,7 @@
        return;
      }
  
-@@ -1023,7 +1273,11 @@
+@@ -1023,7 +1294,11 @@
    }
  
    return (
@@ -520,7 +668,7 @@
        <header className="top">
          <button type="button" className="icon-btn" onClick={onBack} aria-label="Back to desk">
            <ArrowLeft size={20} />
-@@ -1032,7 +1286,7 @@
+@@ -1032,7 +1307,7 @@
            type="button"
            className={summing ? "sum-toggle is-on" : "sum-toggle"}
            aria-pressed={summing}
@@ -529,7 +677,7 @@
          >
            {summing ? "Done" : "Select"}
          </button>
-@@ -1041,12 +1295,12 @@
+@@ -1041,12 +1316,12 @@
              <h1 className="sum-live" aria-live="polite">
                {sumCells.length} selected
              </h1>
@@ -544,7 +692,7 @@
                {formatClock(play.elapsed)}
              </span>
              <button type="button" className="icon-btn" onClick={onPause} aria-label="Pause">
-@@ -1077,12 +1331,12 @@
+@@ -1077,12 +1352,12 @@
                  const cage = cageIndexAt(play.puzzle.cages, i);
                  const head = cage >= 0 && cageHead(play.puzzle.cages[cage]) === i;
                  const selected = play.selected === i && (!sumCells.length || sumSet.has(i));
@@ -560,7 +708,7 @@
                  const cls = ["cell"];
                  if(play.puzzle.givens?.includes(i)) cls.push("given");
                  if (colOf(i) === 8) cls.push("edge-r");
-@@ -1109,7 +1363,7 @@
+@@ -1109,7 +1384,7 @@
                      aria-label={label}
                      onClick={(e) => {
                        if (e.detail !== 0) return;
@@ -569,7 +717,7 @@
                        clearSum();
                        onSelect(i);
                      }}
-@@ -1138,7 +1392,7 @@
+@@ -1138,7 +1413,7 @@
                    key={i}
                    d={d}
                    className={
@@ -578,7 +726,7 @@
                    }
                  />
                ))}
-@@ -1168,16 +1422,62 @@
+@@ -1168,16 +1443,62 @@
            </div>
          </div>
          <aside className="side" aria-live="polite">
@@ -644,7 +792,7 @@
            <section className="coach" aria-live="polite">
              <h2>{play.hint.title}</h2>
              <p>{play.hint.body}</p>
-@@ -1193,20 +1493,30 @@
+@@ -1193,20 +1514,30 @@
              </div>
            </section>
          )}
@@ -680,7 +828,7 @@
              <Pencil size={16} aria-hidden />
              Notes
            </button>
-@@ -1218,7 +1528,10 @@
+@@ -1218,7 +1549,10 @@
              <Redo2 size={16} aria-hidden />
              Redo
            </button>
@@ -692,7 +840,7 @@
              <Eraser size={16} aria-hidden />
              Erase
            </button>
-@@ -1231,6 +1544,7 @@
+@@ -1231,6 +1565,7 @@
              Check
            </button>
          </div>
@@ -700,7 +848,7 @@
        </div>
      </main>
    );
-@@ -1266,13 +1580,11 @@
+@@ -1266,13 +1601,11 @@
  function SumReadout({
    picked,
    cages,
@@ -714,16 +862,18 @@
    summing: boolean;
    onFill?: () => void;
  }) {
-@@ -1281,7 +1593,7 @@
+@@ -1280,8 +1613,8 @@
+     return (
        <p className="sum-hint">
          {summing
-           ? "Tap cells to add or remove them, or drag across a group."
+-          ? "Tap cells to add or remove them, or drag across a group."
 -          : "Drag across cells or tap Select for sums and auto notes."}
++          ? "Tap two cells or drag to select a group."
 +          : "Drag across cells or tap Select for sums and Auto Notes."}
        </p>
      );
    }
-@@ -1289,7 +1601,11 @@
+@@ -1289,7 +1622,11 @@
      <div className="sum-readout">
        <div className="selection-detail">
          <p><span>Sum</span><strong>{picked.total}</strong></p>
@@ -736,7 +886,7 @@
        </div>
        <div className="sum-actions">
          <button type="button" disabled={!onFill} onClick={onFill}>Auto Notes</button>
-@@ -1302,8 +1618,9 @@
+@@ -1302,8 +1639,9 @@
    return `${cage.sum}:${cage.cells.join(".")}:${combo.join("-")}`;
  }
  
@@ -748,7 +898,7 @@
      return (
        <>
          <p className="side-label">Cage</p>
-@@ -1311,37 +1628,49 @@
+@@ -1311,37 +1649,49 @@
        </>
      );
    }
@@ -853,7 +1003,7 @@
  // Keep a digit only when the remaining cage can still be completed.
 --- a/src/lib/killer/save.ts
 +++ b/src/lib/killer/save.ts
-@@ -31,11 +31,31 @@
+@@ -31,13 +31,34 @@
    dailies: string[];
  };
  
@@ -883,9 +1033,13 @@
    peers: boolean;
 +  monochrome: boolean;
    stats: Stats;
-   game: SavedGame | null;
+-  game: SavedGame | null;
++  games: Partial<Record<Track, SavedGame>>;
++  lastPlayed: Track | null;
  };
-@@ -59,9 +79,11 @@
+ 
+ const KEY = "cagework.v1";
+@@ -59,11 +80,14 @@
  export function emptySave(): Save {
    return {
      version: 1,
@@ -895,9 +1049,26 @@
      peers: true,
 +    monochrome: false,
      stats: blankStats(),
-     game: null,
+-    game: null,
++    games: {},
++    lastPlayed: null,
    };
-@@ -77,6 +99,7 @@
+ }
+ 
+@@ -71,12 +95,19 @@
+   try {
+     const raw = localStorage.getItem(KEY);
+     if (!raw) return emptySave();
+-    const parsed = JSON.parse(raw) as Partial<Save>;
++    const { game: legacy, ...parsed } = JSON.parse(raw) as Partial<Save> & { game?: SavedGame };
+     if (!parsed || parsed.version !== 1) return emptySave();
+     const base = emptySave();
++    const games: Save["games"] = {};
++    for (const key of TRACKS) {
++      const game = parsed.games?.[key];
++      if (validGame(game) && !game.won && slot(game) === key) games[key] = game;
++    }
++    if (validGame(legacy) && !legacy.won && !games[slot(legacy)]) games[slot(legacy)] = legacy;
      return {
        ...base,
        ...parsed,
@@ -905,6 +1076,38 @@
        stats: {
          ...base.stats,
          ...parsed.stats,
+@@ -84,16 +115,30 @@
+         solvedBy: { ...base.stats.solvedBy, ...parsed.stats?.solvedBy },
+         dailies: parsed.stats?.dailies ?? [],
+       },
+-      game: validGame(parsed.game) ? parsed.game : null,
++      games,
++      lastPlayed: parsed.lastPlayed && games[parsed.lastPlayed] ? parsed.lastPlayed : null,
+     };
+   } catch {
+     return emptySave();
+   }
+ }
+ 
++function slot(game: SavedGame): Track {
++  return game.daily ? "daily" : game.puzzle.difficulty;
++}
++
++export function rememberGame(save: Save, game: SavedGame): Save {
++  const key = slot(game);
++  const games = { ...save.games };
++  if (game.won) delete games[key];
++  else games[key] = game;
++  return { ...save, games, lastPlayed: game.won ? null : key };
++}
++
+ function validGame(game: SavedGame | null | undefined): game is SavedGame {
+   return (
+     !!game &&
++    DIFFICULTIES.includes(game.puzzle?.difficulty) &&
+     Array.isArray(game.values) &&
+     game.values.length === 81 &&
+     !!game.puzzle?.solution &&
 --- a/src/styles.css
 +++ b/src/styles.css
 @@ -1013,3 +1013,133 @@
